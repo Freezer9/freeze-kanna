@@ -739,6 +739,16 @@ export async function startKannaServer(options: StartKannaServerOptions = {}) {
             return withOriginAgentCluster(chatWindowResponse)
           }
 
+          const deviceListResponse = await handleDeviceList(req, url)
+          if (deviceListResponse) {
+            return withOriginAgentCluster(deviceListResponse)
+          }
+
+          const deviceCommandResponse = await handleDeviceCommand(req, url)
+          if (deviceCommandResponse) {
+            return withOriginAgentCluster(deviceCommandResponse)
+          }
+
           return withOriginAgentCluster(serveStatic(distDir, url.pathname))
         },
         websocket: {
@@ -1163,6 +1173,59 @@ async function serveStatic(distDir: string, pathname: string) {
     `${APP_NAME} client bundle not found. Run \`bun run build\` inside workbench/ first.`,
     { status: 503 }
   )
+}
+
+async function handleDeviceList(req: Request, url: URL) {
+  if (url.pathname !== "/api/device/list") return null
+  if (req.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } })
+
+  try {
+    const proc = Bun.spawn(["adb", "devices"], { stdout: "pipe", stderr: "pipe" })
+    const text = await new Response(proc.stdout).text()
+    const lines = text.split("\n").slice(1).filter((l) => l.trim() && !l.startsWith("*"))
+    const devices = lines.map((line) => {
+      const [id, state] = line.trim().split(/\s+/)
+      return { id, state: (state ?? "unknown") as "device" | "offline" | "unauthorized" | "unknown" }
+    }).filter((d) => d.id)
+    return Response.json({ devices })
+  } catch (err) {
+    return Response.json({ devices: [], error: err instanceof Error ? err.message : "adb not found" })
+  }
+}
+
+async function handleDeviceCommand(req: Request, url: URL) {
+  if (url.pathname !== "/api/device/command") return null
+  if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } })
+
+  let body: { deviceId?: string; command?: string }
+  try {
+    body = await req.json() as { deviceId?: string; command?: string }
+  } catch {
+    return Response.json({ error: "Invalid JSON" }, { status: 400 })
+  }
+
+  const { deviceId, command } = body
+  if (!deviceId || !command) {
+    return Response.json({ error: "deviceId and command required" }, { status: 400 })
+  }
+
+  // Only allow safe adb subcommands — no shell injection via deviceId
+  if (!/^[a-zA-Z0-9:._-]+$/.test(deviceId)) {
+    return Response.json({ error: "Invalid device ID" }, { status: 400 })
+  }
+
+  const args = ["adb", "-s", deviceId, ...command.trim().split(/\s+/)]
+  try {
+    const proc = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" })
+    const [stdout, stderr] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+    ])
+    const output = stdout || stderr
+    return Response.json({ output })
+  } catch (err) {
+    return Response.json({ error: err instanceof Error ? err.message : "Command failed" }, { status: 500 })
+  }
 }
 
 function getStaticHeaders(requestedPath: string) {
