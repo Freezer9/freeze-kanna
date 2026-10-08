@@ -87,16 +87,20 @@ export function applyClaudeSdkModels(models: readonly ClaudeSdkModelInfo[]) {
   if (familyGroups.size === 0) return false
 
   // Known families keep the static catalog's order; new ones append in SDK order.
+  // Static models with no SDK counterpart (e.g. Antigravity) are preserved at the end.
   const orderedFamilies = [
     ...staticModels.map((option) => option.id).filter((id) => familyGroups.has(id)),
     ...[...familyGroups.keys()].filter((family) => !staticModels.some((option) => option.id === family)),
+    ...staticModels.map((option) => option.id).filter((id) => !familyGroups.has(id)),
   ]
 
   const nextModels: ProviderModelOption[] = orderedFamilies.map((family) => {
-    const group = familyGroups.get(family)!
+    const group = familyGroups.get(family)
+    const staticOption = staticModels.find((option) => option.id === family)
+    // Static-only model (no SDK row) — preserve as-is
+    if (!group) return staticOption!
     // Prefer the row named after the family over role rows ("default").
     const row = group.rows.find((candidate) => modelIdFamily(candidate.value) === family) ?? group.rows[0]!
-    const staticOption = staticModels.find((option) => option.id === family)
     const contextWindowOptions = group.has1m
       ? [...CLAUDE_CONTEXT_WINDOW_OPTIONS]
       : staticOption?.contextWindowOptions

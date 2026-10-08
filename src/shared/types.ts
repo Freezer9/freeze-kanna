@@ -704,6 +704,67 @@ export const PROVIDERS: ProviderCatalogEntry[] = [
         label: deriveModelLabel("haiku"),
         supportsEffort: true,
       },
+      // Antigravity (Gemini via CLIProxyAPI) — shown when ANTHROPIC_BASE_URL points to CLIProxyAPI
+      {
+        id: "gemini-3.8-flash-high",
+        label: "Gemini 3.8 Flash",
+        supportsEffort: false,
+      },
+      {
+        id: "gemini-3.7-flash-high",
+        label: "Gemini 3.7 Flash",
+        supportsEffort: false,
+      },
+      {
+        id: "gemini-3.6-flash-high",
+        label: "Gemini 3.6 Flash",
+        supportsEffort: false,
+      },
+      {
+        id: "gemini-3.5-flash-lite",
+        label: "Gemini 3.5 Flash Lite",
+        supportsEffort: false,
+      },
+      {
+        id: "gemini-3.1-pro-low",
+        label: "Gemini 3.1 Pro",
+        supportsEffort: false,
+      },
+      {
+        id: "gemini-3.1-flash-lite",
+        label: "Gemini 3.1 Flash Lite",
+        supportsEffort: false,
+      },
+      {
+        id: "gemini-3.1-flash-image",
+        label: "Gemini 3.1 Flash Image",
+        supportsEffort: false,
+      },
+      {
+        id: "gemini-3-flash",
+        label: "Gemini 3 Flash",
+        supportsEffort: false,
+      },
+      {
+        id: "gemini-pro-agent",
+        label: "Gemini Pro Agent",
+        supportsEffort: false,
+      },
+      {
+        id: "gpt-oss-120b-medium",
+        label: "GPT OSS 120B",
+        supportsEffort: false,
+      },
+      {
+        id: "claude-opus-4-6-thinking",
+        label: "Opus 4.6 Thinking (AG)",
+        supportsEffort: false,
+      },
+      {
+        id: "claude-sonnet-4-6",
+        label: "Sonnet 4.6 (AG)",
+        supportsEffort: false,
+      },
     ],
     efforts: [...CLAUDE_REASONING_OPTIONS],
   },
