@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Smartphone, RefreshCw, Terminal, Wifi, WifiOff, ExternalLink } from "lucide-react"
+import { Smartphone, Monitor, RefreshCw, Terminal, Wifi, WifiOff, ExternalLink } from "lucide-react"
 import { Button } from "../components/ui/button"
+import { useDragResize } from "../hooks/useDragResize"
+import {
+  DEVICE_MIRROR_DEFAULT_HEIGHT_PX,
+  DEVICE_MIRROR_MAX_HEIGHT_PX,
+  DEVICE_MIRROR_MIN_HEIGHT_PX,
+  useDevicePanelStore,
+} from "../stores/devicePanelStore"
 import { cn } from "../lib/utils"
 
 interface AdbDevice {
@@ -44,6 +51,18 @@ export function DevicePage() {
   const [scrcpyUrl, setScrcpyUrl] = useState("http://localhost:8000")
   const [showScrcpy, setShowScrcpy] = useState(false)
   const outputRef = useRef<HTMLPreElement>(null)
+  const mirrorMode = useDevicePanelStore((s) => s.mirrorMode)
+  const setMirrorMode = useDevicePanelStore((s) => s.setMirrorMode)
+  const mirrorHeightPx = useDevicePanelStore((s) => s.mirrorHeightPx)
+  const setMirrorHeightPx = useDevicePanelStore((s) => s.setMirrorHeightPx)
+  const mirrorResize = useDragResize({
+    axis: "y",
+    value: mirrorHeightPx,
+    min: DEVICE_MIRROR_MIN_HEIGHT_PX,
+    max: DEVICE_MIRROR_MAX_HEIGHT_PX,
+    onCommit: setMirrorHeightPx,
+    onReset: () => setMirrorHeightPx(DEVICE_MIRROR_DEFAULT_HEIGHT_PX),
+  })
 
   const fetchDevices = useCallback(async () => {
     setLoading(true)
@@ -106,7 +125,7 @@ export function DevicePage() {
   const connectedDevices = devices.filter((d) => d.state === "device")
 
   return (
-    <div className="flex flex-col h-dvh min-h-0 overflow-hidden">
+    <div className="@container flex flex-col h-dvh min-h-0 overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-start px-4 py-3 border-b border-border shrink-0">
         <div className="flex items-center gap-2">
@@ -132,9 +151,10 @@ export function DevicePage() {
         </div>
       </div>
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* Left panel: devices + controls */}
-        <div className="flex flex-col w-72 shrink-0 border-r border-border overflow-y-auto">
+      <div className="flex flex-1 min-h-0 flex-col overflow-hidden @[680px]:flex-row">
+        {/* Left panel: devices + controls. Stacked above the output while the
+            panel is narrow (a phone, or dragged small), beside it once wide. */}
+        <div className="flex max-h-[40%] w-full shrink-0 flex-col overflow-y-auto border-b border-border @[680px]:max-h-none @[680px]:w-72 @[680px]:border-b-0 @[680px]:border-r">
           {/* Device list */}
           <div className="p-3 border-b border-border">
             <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wider">ADB Devices</p>
@@ -201,6 +221,24 @@ export function DevicePage() {
                 placeholder="scrcpy-web URL"
                 className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-ring"
               />
+              <div className="flex gap-1" role="group" aria-label="Mirror view">
+                {([
+                  { mode: "mobile", label: "Mobile", Icon: Smartphone },
+                  { mode: "desktop", label: "Desktop", Icon: Monitor },
+                ] as const).map(({ mode, label, Icon }) => (
+                  <Button
+                    key={mode}
+                    variant={mirrorMode === mode ? "secondary" : "ghost"}
+                    size="sm"
+                    aria-pressed={mirrorMode === mode}
+                    className={cn("flex-1 h-7 gap-1 text-xs", mirrorMode === mode && "bg-muted text-foreground")}
+                    onClick={() => setMirrorMode(mode)}
+                  >
+                    <Icon className="h-3 w-3" />
+                    {label}
+                  </Button>
+                ))}
+              </div>
               <div className="flex gap-1">
                 <Button
                   variant="outline"
@@ -225,16 +263,38 @@ export function DevicePage() {
         </div>
 
         {/* Right panel: output + scrcpy */}
-        <div className="flex flex-col flex-1 min-w-0 min-h-0">
+        <div className="flex flex-col flex-1 min-w-0 min-h-[200px] @[680px]:min-h-0">
           {/* scrcpy iframe */}
           {showScrcpy && (
-            <div className="h-80 shrink-0 border-b border-border bg-black">
-              <iframe
-                src={scrcpyUrl}
-                className="w-full h-full"
-                title="Device screen"
+            <>
+              <div
+                className="relative flex max-h-[70%] shrink-0 items-center justify-center bg-black"
+                style={{ height: mirrorResize.size }}
+              >
+                <iframe
+                  src={scrcpyUrl}
+                  className={cn(
+                    "h-full max-w-full",
+                    mirrorMode === "mobile" ? "aspect-[9/19.5]" : "w-full",
+                    // The iframe swallows pointer events, which would drop the drag
+                    // the moment the cursor crossed it.
+                    mirrorResize.dragging && "pointer-events-none"
+                  )}
+                  title="Device screen"
+                />
+              </div>
+              <div
+                {...mirrorResize.separatorProps}
+                aria-label="Resize device mirror"
+                className={cn(
+                  "relative z-10 -my-1 h-2 shrink-0 cursor-row-resize touch-none focus-visible:outline-none",
+                  "after:absolute after:inset-x-0 after:top-1/2 after:h-px after:-translate-y-1/2 after:bg-border after:transition-colors",
+                  mirrorResize.dragging
+                    ? "after:bg-primary"
+                    : "hover:after:bg-primary/60 focus-visible:after:bg-primary/60"
+                )}
               />
-            </div>
+            </>
           )}
 
           {/* Command output */}
