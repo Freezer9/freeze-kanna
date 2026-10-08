@@ -1377,7 +1377,7 @@ export interface FsListResult {
 }
 
 /** Default for `newProjectsDirectory` — expanded server-side at use time. */
-export const DEFAULT_NEW_PROJECTS_DIRECTORY = "~/Kanna"
+export const DEFAULT_NEW_PROJECTS_DIRECTORY = "~/Projects"
 
 /** One repository from the signed-in user's GitHub account (via the local `gh` CLI). */
 export interface GitHubRepoSummary {
@@ -1492,6 +1492,29 @@ export interface AppSettingsSnapshot {
    * menu falls back to the single system-default Terminal entry.
    */
   installedTerminals: TerminalPreset[] | null
+  /** PAT for GitHub Actions API (workflow runs, environments, secrets, variables). */
+  githubActionsToken?: string
+  /** URL of the VS Code web server (code serve-web), including connection token if required. */
+  vsCodeWebUrl?: string
+  /** Saved database browser connections (PostgreSQL + Redis). */
+  dbConnections?: DbConnectionConfig[]
+}
+
+/** A saved connection for the database browser widget. */
+export interface DbConnectionConfig {
+  id: string
+  name: string
+  type: "postgres" | "redis"
+  host: string
+  port: number
+  /** PostgreSQL: database name */
+  database?: string
+  /** PostgreSQL: login user */
+  username?: string
+  /** PostgreSQL / Redis: auth password */
+  password?: string
+  /** PostgreSQL: require SSL */
+  ssl?: boolean
 }
 
 export interface AppSettingsPatch {
@@ -1515,6 +1538,9 @@ export interface AppSettingsPatch {
   transcript?: Partial<AppSettingsSnapshot["transcript"]>
   paneVisibility?: Partial<AppSettingsSnapshot["paneVisibility"]>
   defaultProvider?: DefaultProviderPreference
+  githubActionsToken?: string
+  vsCodeWebUrl?: string
+  dbConnections?: DbConnectionConfig[]
   providerDefaults?: {
     claude?: Partial<Omit<ProviderPreference<ClaudeModelOptions>, "modelOptions">> & {
       modelOptions?: Partial<ClaudeModelOptions>
@@ -1530,6 +1556,51 @@ export interface AppSettingsPatch {
       modelOptions?: Partial<PiModelOptions>
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// GitHub Actions
+// ---------------------------------------------------------------------------
+
+export interface GitHubWorkflowRun {
+  id: number
+  name: string
+  status: string
+  conclusion: string | null
+  event: string
+  created_at: string
+  html_url: string
+  head_branch: string
+}
+
+export interface GitHubEnvironment {
+  id: number
+  name: string
+}
+
+export interface GitHubSecret {
+  name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface GitHubVariable {
+  name: string
+  value: string
+  created_at: string
+  updated_at: string
+}
+
+export interface GitHubActionsOverview {
+  runs: GitHubWorkflowRun[]
+  environments: GitHubEnvironment[]
+  repoSecrets: GitHubSecret[]
+  repoVariables: GitHubVariable[]
+}
+
+export interface GitHubEnvDetail {
+  secrets: GitHubSecret[]
+  variables: GitHubVariable[]
 }
 
 // ---------------------------------------------------------------------------

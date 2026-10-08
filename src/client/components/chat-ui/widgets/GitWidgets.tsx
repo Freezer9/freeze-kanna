@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Check, Eye, Search, GitBranch, GitBranchPlus, GitMerge, Github, GitPullRequest, History, LoaderCircle, Pencil, PenLine, RefreshCw, Sparkles, Upload } from "lucide-react"
 import { memo, useEffect, useMemo, useRef, useState } from "react"
+import type { KannaSocket } from "../../../app/socket"
 import type {
   ChatBranchDetails,
   ChatBranchListEntry,
@@ -31,6 +32,7 @@ import { CommitHoverCard } from "../git/CommitHoverCard"
 import { DiffFileHoverCard } from "../git/DiffFileHoverCard"
 import { DiffFileRow, type DiffFileActions } from "../git/DiffFileRow"
 import { GitHubPublishModal } from "../git/GitHubPublishModal"
+import { GitHubActionsWidget } from "./GitHubActionsWidget"
 import { MergeBranchModal } from "../git/MergeBranchModal"
 import { DiffFileStat, sortByPath, StageCheckbox } from "../git/shared"
 import {
@@ -121,6 +123,9 @@ interface GitWidgetsProps extends DiffFileActions {
   onReadBranch?: (entry: ChatBranchListEntry) => Promise<ChatBranchDetails>
   /** A changed file's patch, for the Changes rows' hover card peek. */
   onLoadPatch?: (path: string) => Promise<string>
+  socket: KannaSocket
+  /** Widget column is visible (drives GitHub Actions auto-fetch). */
+  active: boolean
 }
 
 export function getPrimaryCommitActionPrefix(args: {
@@ -198,6 +203,8 @@ function GitWidgetsImpl({
   onReadCommit,
   onReadBranch,
   onLoadPatch,
+  socket,
+  active,
 }: GitWidgetsProps) {
   const fileActions: DiffFileActions = useMemo(() => ({
     onOpenFile,
@@ -985,6 +992,12 @@ function GitWidgetsImpl({
         onGetGitHubPublishInfo={onGetGitHubPublishInfo}
         onCheckGitHubRepoAvailability={onCheckGitHubRepoAvailability}
         onPublish={onSetupGitHub}
+      />
+      <GitHubActionsWidget
+        projectId={projectId}
+        repoSlug={diffs.originRepoSlug}
+        socket={socket}
+        active={active}
       />
     </>
   )

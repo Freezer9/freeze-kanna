@@ -29,7 +29,7 @@ const OUT_DIR = path.join(ROOT, "dist", "server")
  *   @opentelemetry/api (an optional, guarded import in Mistral's SDK) aren't
  *   installed at all, the same as before bundling.
  */
-const EXTERNAL = ["cloudflared", "@mariozechner/*", "koffi", "@opentelemetry/api"]
+const EXTERNAL = ["cloudflared", "@mariozechner/*", "koffi", "@opentelemetry/api", "pg", "ioredis"]
 /** Of EXTERNAL, the ones no one installs: their only callers guard the import. */
 const OPTIONAL = ["koffi", "@opentelemetry/api"]
 

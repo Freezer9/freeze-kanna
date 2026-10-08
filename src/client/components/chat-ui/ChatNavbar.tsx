@@ -21,6 +21,7 @@ function NavbarOverflowMenu({
   editorPreset,
   editorCommandTemplate,
   repoUrl,
+  localPath,
   onOpenExternal,
 }: {
   showOnDesktop: boolean
@@ -33,9 +34,29 @@ function NavbarOverflowMenu({
   editorPreset: EditorPreset
   editorCommandTemplate?: string
   repoUrl?: string
+  localPath?: string
   onOpenExternal?: (action: OpenExternalAction, editor?: EditorOpenSettings, terminal?: TerminalPreset) => void
 }) {
+  const vsCodeWebUrl = useAppSettingsStore((s) => s.settings?.vsCodeWebUrl ?? "")
+
   if (!onToggleEmbeddedTerminal && !onExportTranscript && !onOpenExternal) return null
+
+  // Intercept VS Code so it opens the web server in a new browser tab rather
+  // than asking the server to launch the desktop app.
+  const effectiveOnOpenExternal = onOpenExternal
+    ? (action: OpenExternalAction, editor?: EditorOpenSettings, terminal?: TerminalPreset) => {
+        if (action === "open_editor" && editor?.preset === "vscode" && localPath) {
+          const url = vsCodeWebUrl
+            ? (vsCodeWebUrl.includes("?")
+              ? `${vsCodeWebUrl}&folder=${encodeURIComponent(localPath)}`
+              : `${vsCodeWebUrl}?folder=${encodeURIComponent(localPath)}`)
+            : `vscode://file/${localPath}`
+          window.open(url, "_blank", "noopener,noreferrer")
+          return
+        }
+        onOpenExternal(action, editor, terminal)
+      }
+    : undefined
 
   return (
     <ContextMenu>
@@ -57,18 +78,17 @@ function NavbarOverflowMenu({
         {/* Below `md` the split button is hidden for want of room, so its
             destinations ride along here instead of being unreachable. Above
             it they would be a duplicate of the button sitting alongside. */}
-        {onOpenExternal ? (
+        {effectiveOnOpenExternal ? (
           <>
             <OpenAppMenuItems
               isMac={isMac}
               editorPreset={editorPreset}
               editorCommandTemplate={editorCommandTemplate}
               includeFinder
-              includeTerminal
               repoUrl={repoUrl}
               menuKind="navbar"
               itemClassName="md:hidden"
-              onOpenExternal={onOpenExternal}
+              onOpenExternal={effectiveOnOpenExternal}
             />
             <ContextMenuSeparator className="md:hidden" />
           </>
@@ -395,6 +415,7 @@ function ChatNavbarImpl({
                   finderShortcut={finderShortcut}
                   editorShortcut={editorShortcut}
                   repoUrl={repoUrl}
+                  localPath={localPath}
                   onOpenExternal={onOpenExternal}
                 />
               </div>
@@ -412,6 +433,7 @@ function ChatNavbarImpl({
                   editorPreset={editorPreset}
                   editorCommandTemplate={editorCommandTemplate}
                   repoUrl={repoUrl}
+                  localPath={localPath}
                   onOpenExternal={onOpenExternal}
                 />
                 {onToggleEmbeddedTerminal ? (

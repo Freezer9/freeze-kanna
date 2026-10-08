@@ -117,7 +117,7 @@ function WidgetsSidebarImpl({
           <AttachmentsWidget attachments={attachments} />
         </WidgetPresence>
         <PortsWidget projectId={projectId} socket={socket} active={active} refreshRequest={portsRefreshRequest} />
-        <WidgetPresence show>
+<WidgetPresence show>
           <QuickActionsWidget projectId={projectId} socket={socket} onRun={runQuickAction} />
         </WidgetPresence>
         <UsageWidgets projectId={projectId} socket={socket} active={active} selectedProvider={selectedProvider} showAll={isNewChat} />

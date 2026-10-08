@@ -11,6 +11,7 @@ import { getResolvedKeybindings } from "../lib/keybindings"
 import { cn } from "../lib/utils"
 import { ChangelogSection, useChangelog } from "./settings/ChangelogSection"
 import { GeneralSection } from "./settings/GeneralSection"
+import { GitHubSection } from "./settings/GitHubSection"
 import { KeybindingsSection } from "./settings/KeybindingsSection"
 import { LabsSection } from "./settings/LabsSection"
 import { MacSection } from "./settings/MacSection"
@@ -320,6 +321,8 @@ export function SettingsPage() {
                   <SkillsSection state={state} />
                 ) : selectedPage === "usage" ? (
                   <UsageSection state={state} />
+                ) : selectedPage === "github" ? (
+                  <GitHubSection state={state} />
                 ) : selectedPage === "labs" ? (
                   <LabsSection state={state} appVersion={appVersion} />
                 ) : (

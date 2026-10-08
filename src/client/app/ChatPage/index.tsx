@@ -1529,6 +1529,8 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
       onReadCommit: handleReadCommit,
       onReadBranch: handleReadBranch,
       onLoadPatch: handleLoadDiffPatch,
+      socket: state.socket,
+      active: showRightSidebar || widgetsPeeking,
     }
   }, [
     handleCheckGitHubRepoAvailability,
@@ -1554,8 +1556,11 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
     handleSetupGitHub,
     handleSyncBranch,
     projectId,
+    showRightSidebar,
+    widgetsPeeking,
     state.chatDiffSnapshot,
     state.editorLabel,
+    state.socket,
   ])
   const rightPanelContent = projectId ? (
     // The chat's payload store: an Agents card fetches a prompt the

@@ -897,8 +897,15 @@ export function useKannaState(activeChatId: string | null): KannaState {
   }, [navigate, socket])
 
   const handleOpenLocalProject = useCallback(async (localPath: string) => {
+    const groups = getSidebarProjectGroups()
+    const group = groups.find((g) => g.localPath === localPath)
+    const mostRecentChat = group?.previewChats[0] ?? group?.chats[0]
+    if (mostRecentChat) {
+      navigate(`/chat/${mostRecentChat.chatId}`)
+      return
+    }
     await startChatFromIntent({ kind: "local_path", localPath })
-  }, [startChatFromIntent])
+  }, [navigate, startChatFromIntent])
 
   const handleCreateProject = useCallback(async (project: ProjectRequest) => {
     await startChatFromIntent({ kind: "project_request", project })

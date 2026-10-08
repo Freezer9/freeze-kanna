@@ -1,4 +1,5 @@
 import { useMemo, type MouseEvent as ReactMouseEvent } from "react"
+import { useFolderPanelStore } from "../stores/folderPanelStore"
 import { ChevronDown } from "lucide-react"
 import type { EditorOpenSettings, EditorPreset, OpenExternalAction, TerminalPreset } from "../../shared/protocol"
 import { TERMINAL_PRESETS, TERMINAL_SPECS } from "../../shared/terminal-presets"
@@ -351,6 +352,7 @@ export function OpenExternalSelect({
   finderShortcut,
   editorShortcut,
   repoUrl,
+  localPath,
   onOpenExternal,
 }: {
   isMac: boolean
@@ -360,17 +362,21 @@ export function OpenExternalSelect({
   editorShortcut?: string[]
   /** The project's forge page; omit and no repo item is offered. */
   repoUrl?: string
+  /** Project root path — when set, Finder opens a folder browser instead of the OS file manager. */
+  localPath?: string
   onOpenExternal: (action: OpenExternalAction, editor?: EditorOpenSettings, terminal?: TerminalPreset) => void
 }) {
   const installedEditors = useInstalledEditors()
   const installedTerminals = useInstalledTerminals()
+  const openFolderAt = useFolderPanelStore((s) => s.openAt)
+  const vsCodeWebUrl = useAppSettingsStore((s) => s.settings?.vsCodeWebUrl ?? "")
   const items = useMemo(() => getOpenAppItems({
     editorPreset,
     isMac,
     installedEditors,
     installedTerminals,
     includeFinder: true,
-    includeTerminal: true,
+    includeTerminal: false,
     repoUrl,
     menuKind: "navbar",
   }), [editorPreset, isMac, installedEditors, installedTerminals, repoUrl])
@@ -392,6 +398,21 @@ export function OpenExternalSelect({
     // pointing at a repo the current project doesn't have.
     if (value !== "repo") {
       setRememberedValue(value)
+    }
+    // Finder → open folder browser panel in kanna instead of OS file manager.
+    if (value === "finder" && localPath) {
+      openFolderAt(localPath)
+      return
+    }
+    // VS Code → always handled client-side via browser.
+    if (value === "editor:vscode" && localPath) {
+      const url = vsCodeWebUrl
+        ? (vsCodeWebUrl.includes("?")
+          ? `${vsCodeWebUrl}&folder=${encodeURIComponent(localPath)}`
+          : `${vsCodeWebUrl}?folder=${encodeURIComponent(localPath)}`)
+        : `vscode://file/${localPath}`
+      window.open(url, "_blank", "noopener,noreferrer")
+      return
     }
     openAppValue({ value, editorCommandTemplate, repoUrl, onOpenExternal })
   }

@@ -24,6 +24,7 @@ import { CodexAppServerManager } from "./codex-app-server"
 import { KannaAnalyticsReporter } from "./analytics"
 import { AppSettingsManager } from "./app-settings"
 import { refreshInstalledEditors } from "./editor-detection"
+import { loadConnections } from "./db-browser"
 import { refreshInstalledTerminals } from "./terminal-detection"
 import { UsageLimitsManager } from "./usage-limits"
 import { DiffStore } from "./diff-store"
@@ -242,6 +243,8 @@ export async function startKannaServer(options: StartKannaServerOptions = {}) {
   // fine (nothing greyed out) until the result lands.
   void refreshInstalledEditors(appSettings)
   void refreshInstalledTerminals(appSettings)
+  const initialConns = appSettings.getSnapshot().dbConnections
+  if (initialConns?.length) loadConnections(initialConns)
   await keybindings.initialize()
   const analytics = new KannaAnalyticsReporter({
     settings: appSettings,
@@ -749,6 +752,16 @@ export async function startKannaServer(options: StartKannaServerOptions = {}) {
             return withOriginAgentCluster(deviceCommandResponse)
           }
 
+          const serviceResponse = await handleService(req, url)
+          if (serviceResponse) {
+            return withOriginAgentCluster(serviceResponse)
+          }
+
+          const filesResponse = await handleFilesList(req, url)
+          if (filesResponse) {
+            return withOriginAgentCluster(filesResponse)
+          }
+
           return withOriginAgentCluster(serveStatic(distDir, url.pathname))
         },
         websocket: {
@@ -1225,6 +1238,210 @@ async function handleDeviceCommand(req: Request, url: URL) {
     return Response.json({ output })
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : "Command failed" }, { status: 500 })
+  }
+}
+
+// ─── Service handlers (Redis, PostgreSQL) ─────────────────────────────────────
+
+interface RedisConfig {
+  host?: string
+  port?: string | number
+  password?: string
+}
+
+interface PostgresConfig {
+  host?: string
+  port?: string | number
+  database?: string
+  username?: string
+  password?: string
+}
+
+function redisCommand(cfg: RedisConfig, ...args: string[]): Promise<{ ok: boolean; output: string }> {
+  return new Promise((resolve) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const net = require("node:net") as typeof import("node:net")
+    const host = cfg.host || "127.0.0.1"
+    const port = Number(cfg.port) || 6379
+    const socket = new net.Socket()
+    let chunks = ""
+    let done = false
+
+    const finish = (ok: boolean, output: string) => {
+      if (done) return
+      done = true
+      socket.destroy()
+      resolve({ ok, output })
+    }
+
+    socket.setTimeout(5000)
+    socket.on("timeout", () => finish(false, "Connection timed out"))
+    socket.on("error", (err) => finish(false, err.message))
+
+    socket.connect(port, host, () => {
+      const parts: string[] = []
+      if (cfg.password) {
+        parts.push(`*2\r\n$4\r\nAUTH\r\n$${cfg.password.length}\r\n${cfg.password}\r\n`)
+      }
+      // Encode each arg as RESP bulk string
+      const respArgs = args.map((a) => `$${Buffer.byteLength(a, "utf8")}\r\n${a}`)
+      parts.push(`*${args.length}\r\n${respArgs.join("\r\n")}\r\n`)
+      socket.write(parts.join(""))
+    })
+
+    socket.on("data", (data) => {
+      chunks += data.toString()
+      // Wait until we have a full response (ends with \r\n)
+      if (chunks.includes("\r\n")) {
+        const line = chunks.trim()
+        if (line.startsWith("-")) {
+          finish(false, line.slice(1).trim())
+        } else if (line.startsWith("+") || line.startsWith(":")) {
+          finish(true, line.slice(1).trim())
+        } else if (line.startsWith("$")) {
+          // Bulk string — grab the value after the length line
+          const nl = chunks.indexOf("\r\n")
+          const rest = chunks.slice(nl + 2).replace(/\r\n$/, "")
+          finish(true, rest)
+        } else if (line.startsWith("*")) {
+          // Array — return raw RESP
+          finish(true, chunks.trim())
+        } else {
+          finish(true, line)
+        }
+      }
+    })
+  })
+}
+
+async function handleService(req: Request, url: URL): Promise<Response | null> {
+  if (!url.pathname.startsWith("/api/services/")) return null
+  if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } })
+
+  let body: Record<string, unknown>
+  try {
+    body = await req.json() as Record<string, unknown>
+  } catch {
+    return Response.json({ error: "Invalid JSON" }, { status: 400 })
+  }
+
+  // ── Redis test ───────────────────────────────────────────────────────────────
+  if (url.pathname === "/api/services/redis/test") {
+    const cfg: RedisConfig = { host: body.host as string, port: body.port as string, password: body.password as string }
+    const result = await redisCommand(cfg, "PING")
+    return Response.json({
+      ok: result.ok,
+      message: result.ok ? `Connected — PING → ${result.output}` : result.output,
+    })
+  }
+
+  // ── Redis command ────────────────────────────────────────────────────────────
+  if (url.pathname === "/api/services/redis/command") {
+    const cfg: RedisConfig = { host: body.host as string, port: body.port as string, password: body.password as string }
+    const raw = (body.command as string | undefined)?.trim() ?? ""
+    if (!raw) return Response.json({ error: "command required" }, { status: 400 })
+    // Split RESP args (naive: split on whitespace, quoted strings keep together)
+    const args = raw.match(/(?:[^\s"]+|"[^"]*")+/g)?.map((a) => a.replace(/^"|"$/g, "")) ?? [raw]
+    const result = await redisCommand(cfg, ...args)
+    return Response.json({ output: result.output })
+  }
+
+  // ── PostgreSQL test ──────────────────────────────────────────────────────────
+  if (url.pathname === "/api/services/postgres/test") {
+    const cfg: PostgresConfig = {
+      host: body.host as string,
+      port: body.port as string,
+      database: body.database as string,
+      username: body.username as string,
+      password: body.password as string,
+    }
+    try {
+      const sql = new Bun.SQL({
+        hostname: cfg.host || "127.0.0.1",
+        port: Number(cfg.port) || 5432,
+        database: cfg.database || "postgres",
+        username: cfg.username || "postgres",
+        password: cfg.password || "",
+        idleTimeout: 5,
+        connectionTimeout: 5,
+        tls: false,
+      })
+      const rows = await sql`SELECT version()` as Array<{ version: string }>
+      await sql.end()
+      return Response.json({ ok: true, message: "Connected", detail: rows[0]?.version ?? "" })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Connection failed"
+      return Response.json({ ok: false, message: msg })
+    }
+  }
+
+  // ── PostgreSQL query ─────────────────────────────────────────────────────────
+  if (url.pathname === "/api/services/postgres/query") {
+    const cfg: PostgresConfig = {
+      host: body.host as string,
+      port: body.port as string,
+      database: body.database as string,
+      username: body.username as string,
+      password: body.password as string,
+    }
+    const query = (body.query as string | undefined)?.trim() ?? ""
+    if (!query) return Response.json({ error: "query required" }, { status: 400 })
+    try {
+      const sql = new Bun.SQL({
+        hostname: cfg.host || "127.0.0.1",
+        port: Number(cfg.port) || 5432,
+        database: cfg.database || "postgres",
+        username: cfg.username || "postgres",
+        password: cfg.password || "",
+        idleTimeout: 5,
+        connectionTimeout: 5,
+        tls: false,
+      })
+      const rows = await sql.unsafe(query) as unknown[]
+      await sql.end()
+      const output = rows.length === 0
+        ? "(0 rows)"
+        : JSON.stringify(rows, null, 2)
+      return Response.json({ output })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Query failed"
+      return Response.json({ error: msg })
+    }
+  }
+
+  return null
+}
+
+async function handleFilesList(req: Request, url: URL): Promise<Response | null> {
+  if (url.pathname !== "/api/files/list") return null
+  if (req.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } })
+
+  const rawPath = url.searchParams.get("path")
+  if (!rawPath) return Response.json({ error: "path required" }, { status: 400 })
+
+  import("node:path").then(() => {}).catch(() => {})
+  const { resolve, normalize } = await import("node:path")
+  const { readdir, stat } = await import("node:fs/promises")
+
+  const absPath = resolve(normalize(rawPath))
+
+  try {
+    const items = await readdir(absPath)
+    const entries = await Promise.all(
+      items
+        .filter((name) => !name.startsWith("."))
+        .map(async (name) => {
+          try {
+            const s = await stat(`${absPath}/${name}`)
+            return { name, isDir: s.isDirectory(), size: s.isDirectory() ? undefined : s.size }
+          } catch {
+            return { name, isDir: false, size: undefined }
+          }
+        })
+    )
+    return Response.json({ path: absPath, entries })
+  } catch (err) {
+    return Response.json({ error: err instanceof Error ? err.message : "Cannot read directory" }, { status: 500 })
   }
 }
 

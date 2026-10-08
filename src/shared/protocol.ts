@@ -138,6 +138,25 @@ export type ClientCommand =
   | { type: "project.setPinned"; projectId: string; pinned: boolean; pinnedAt?: number }
   | { type: "project.clone"; cloneUrl: string; localPath: string; fallbackPath?: string; title: string }
   | { type: "github.listRecentRepos" }
+  | { type: "github.actions.getOverview"; repoSlug: string }
+  | { type: "github.actions.getEnvDetail"; repoSlug: string; envName: string }
+  | { type: "github.actions.setSecret"; repoSlug: string; secretName: string; secretValue: string; envName?: string }
+  | { type: "github.actions.deleteSecret"; repoSlug: string; secretName: string; envName?: string }
+  | { type: "github.actions.setVariable"; repoSlug: string; varName: string; varValue: string; envName?: string; isNew: boolean }
+  | { type: "github.actions.deleteVariable"; repoSlug: string; varName: string; envName?: string }
+  // Database browser
+  | { type: "db.addConnection"; config: import("./types").DbConnectionConfig }
+  | { type: "db.removeConnection"; id: string }
+  | { type: "db.testConnection"; id: string }
+  | { type: "db.listConnections" }
+  | { type: "db.pg.listDatabases"; id: string }
+  | { type: "db.pg.listSchemas"; id: string; database?: string }
+  | { type: "db.pg.listTables"; id: string; schema: string; database?: string }
+  | { type: "db.pg.queryTable"; id: string; schema: string; table: string; offset: number; limit: number; database?: string }
+  | { type: "db.pg.query"; id: string; sql: string }
+  | { type: "db.redis.scan"; id: string; pattern: string; cursor: number }
+  | { type: "db.redis.getKey"; id: string; key: string }
+  | { type: "db.redis.deleteKey"; id: string; key: string }
   | { type: "project.remove"; projectId: string }
   | { type: "project.remove"; localPath: string }
   | { type: "sidebar.reorderProjectGroups"; projectIds: string[] }

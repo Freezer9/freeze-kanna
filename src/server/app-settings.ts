@@ -72,6 +72,9 @@ interface AppSettingsFile {
   setupShown?: unknown
   setupCompleted?: unknown
   setupDismissed?: unknown
+  githubActionsToken?: unknown
+  vsCodeWebUrl?: unknown
+  dbConnections?: unknown
 }
 
 // devbox and the installed-app lists are server-runtime facts, not settings state.
@@ -197,6 +200,9 @@ function toFilePayload(state: AppSettingsState) {
     setupShown: state.setupShown,
     setupCompleted: state.setupCompleted,
     setupDismissed: state.setupDismissed,
+    ...(state.githubActionsToken ? { githubActionsToken: state.githubActionsToken } : {}),
+    ...(state.vsCodeWebUrl ? { vsCodeWebUrl: state.vsCodeWebUrl } : {}),
+    ...(state.dbConnections?.length ? { dbConnections: state.dbConnections } : {}),
   }
 }
 
@@ -231,6 +237,9 @@ function toSnapshot(
     setupDismissed: state.setupDismissed,
     warning: state.warning,
     filePathDisplay: state.filePathDisplay,
+    ...(state.githubActionsToken ? { githubActionsToken: state.githubActionsToken } : {}),
+    ...(state.vsCodeWebUrl ? { vsCodeWebUrl: state.vsCodeWebUrl } : {}),
+    ...(state.dbConnections?.length ? { dbConnections: state.dbConnections } : {}),
   }
 }
 
@@ -320,6 +329,9 @@ function normalizeAppSettings(
     setupShown: source?.setupShown === true,
     setupCompleted: source?.setupCompleted === true,
     setupDismissed: source?.setupDismissed === true,
+    ...(typeof source?.githubActionsToken === "string" && source.githubActionsToken ? { githubActionsToken: source.githubActionsToken } : {}),
+    ...(typeof source?.vsCodeWebUrl === "string" && source.vsCodeWebUrl ? { vsCodeWebUrl: source.vsCodeWebUrl } : {}),
+    ...(Array.isArray(source?.dbConnections) && source.dbConnections.length ? { dbConnections: source.dbConnections as import("../shared/types").DbConnectionConfig[] } : {}),
     warning: null,
     filePathDisplay: formatDisplayPath(filePath),
   }
@@ -362,6 +374,9 @@ function toComparablePayload(source: AppSettingsFile) {
     setupShown: source.setupShown,
     setupCompleted: source.setupCompleted,
     setupDismissed: source.setupDismissed,
+    githubActionsToken: source.githubActionsToken,
+    vsCodeWebUrl: source.vsCodeWebUrl,
+    dbConnections: source.dbConnections,
   }
 }
 

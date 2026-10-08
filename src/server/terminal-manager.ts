@@ -374,8 +374,13 @@ export class TerminalManager {
       modeSequenceTail: "",
     }
 
+    const setsid = process.platform !== "win32" ? "/usr/bin/setsid" : null
+    const spawnCmd = setsid
+      ? [setsid, shell, ...resolveShellArgs(shell)]
+      : [shell, ...resolveShellArgs(shell)]
+
     try {
-      session.process = Bun.spawn([shell, ...resolveShellArgs(shell)], {
+      session.process = Bun.spawn(spawnCmd, {
         cwd: args.projectPath,
         env: createTerminalEnv(),
         terminal: session.terminal,

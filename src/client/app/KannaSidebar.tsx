@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties } from "react"
-import { ArrowLeft, ArrowRight, ChevronLeft, Flower, House, Loader2, PanelLeft, Search, Plus, Settings, Settings2, SquarePen, Terminal, Smartphone } from "lucide-react"
+import { ArrowLeft, ArrowRight, ChevronLeft, Flower, House, Loader2, PanelLeft, Search, Plus, Settings, Settings2, SquarePen, Smartphone, Server } from "lucide-react"
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { OPEN_LAYER_SELECTOR, useEdgePeek } from "./useEdgePeek"
 import { APP_NAME } from "../../shared/branding"
@@ -40,6 +40,8 @@ import {
 } from "./sidebarNumberJump"
 import { SIDEBAR_WIDTH_STORAGE_KEY } from "../lib/storageKeys"
 import { useAppSettingsStore } from "../stores/appSettingsStore"
+import { useDevicePanelStore } from "../stores/devicePanelStore"
+import { useServicePanelStore } from "../stores/servicePanelStore"
 import { usePendingSendStore } from "../stores/pendingSendStore"
 import { useSidebarData } from "../stores/sidebarStore"
 import {
@@ -847,6 +849,10 @@ function KannaSidebarImpl({
   const isLocalProjectsActive = isRootActive || location.pathname === "/home"
   const newSidebarEnabled = useAppSettingsStore((s) => s.settings?.newSidebarEnabled !== false)
   const devbox = useAppSettingsStore((s) => s.settings?.devbox === true)
+  const toggleDevicePanel = useDevicePanelStore((s) => s.toggle)
+  const devicePanelOpen = useDevicePanelStore((s) => s.open)
+  const toggleServicePanel = useServicePanelStore((s) => s.toggle)
+  const servicePanelOpen = useServicePanelStore((s) => s.open)
   const projectIconsInChats = useAppSettingsStore((s) => s.settings?.projectIconsInChats !== false)
   const newSidebarProjectsView = newSidebarEnabled && sidebarView === "projects"
 
@@ -1205,23 +1211,23 @@ function KannaSidebarImpl({
                 {newSidebarEnabled ? (
                   <button
                     type="button"
-                    onClick={() => navigate("/terminal")}
+                    onClick={toggleServicePanel}
                     className={cn(
                       "flex w-full items-center gap-2 rounded-lg border border-border/0 px-2 py-1.5 max-md:py-2 text-sm max-md:text-base text-muted-foreground transition-colors hover:border-border hover:bg-muted",
-                      location.pathname === "/terminal" && "border-border bg-muted text-foreground"
+                      servicePanelOpen && "border-border bg-muted text-foreground"
                     )}
                   >
-                    <Terminal className="h-4 w-4 shrink-0" />
-                    <span>Terminal</span>
+                    <Server className="h-4 w-4 shrink-0" />
+                    <span>Services</span>
                   </button>
                 ) : null}
                 {newSidebarEnabled ? (
                   <button
                     type="button"
-                    onClick={() => navigate("/device")}
+                    onClick={toggleDevicePanel}
                     className={cn(
                       "flex w-full items-center gap-2 rounded-lg border border-border/0 px-2 py-1.5 max-md:py-2 text-sm max-md:text-base text-muted-foreground transition-colors hover:border-border hover:bg-muted",
-                      location.pathname === "/device" && "border-border bg-muted text-foreground"
+                      devicePanelOpen && "border-border bg-muted text-foreground"
                     )}
                   >
                     <Smartphone className="h-4 w-4 shrink-0" />

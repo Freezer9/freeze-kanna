@@ -103,13 +103,31 @@ export interface CloneDestination {
 }
 
 /**
+ * Normalize a GitHub owner name to a local folder name.
+ * Multi-word orgs (e.g. Innervate-Engineering) → first word only.
+ * Brand names with short/uppercase suffix (Kazeito-ID) → kept as-is.
+ */
+function normalizeOwnerFolder(owner: string): string {
+  const hyphenIdx = owner.indexOf("-")
+  if (hyphenIdx === -1) return owner
+  const suffix = owner.slice(hyphenIdx + 1)
+  // Brand suffix: short (≤3 chars) or all-uppercase (ID, CO, INC) → keep full
+  if (suffix.length <= 3 || suffix === suffix.toUpperCase()) return owner
+  // Multi-word org: first segment only
+  return owner.slice(0, hyphenIdx)
+}
+
+/**
  * Clone destination inside the configured new-projects directory:
- * `<dir>/<repo>`, falling back to `<dir>/<owner>-<repo>` when taken.
+ * `<dir>/<owner>/<repo>`, falling back to `<dir>/<owner>/<owner>-<repo>` when taken.
+ * Owner folder is normalized (multi-word orgs use first word only).
  */
 export function resolveCloneDestination(newProjectsDirectory: string, repo: RepoRef): CloneDestination {
+  const ownerFolder = normalizeOwnerFolder(repo.owner)
+  const orgDir = joinDirPath(newProjectsDirectory, ownerFolder)
   return {
-    localPath: joinDirPath(newProjectsDirectory, repo.repo),
-    fallbackPath: joinDirPath(newProjectsDirectory, `${repo.owner}-${repo.repo}`),
+    localPath: joinDirPath(orgDir, repo.repo),
+    fallbackPath: joinDirPath(orgDir, `${repo.owner}-${repo.repo}`),
     title: repo.repo,
   }
 }
@@ -117,5 +135,5 @@ export function resolveCloneDestination(newProjectsDirectory: string, repo: Repo
 /** A usable folder/project name: non-empty after trimming, no path separators. */
 export function isValidNewProjectName(name: string): boolean {
   const trimmed = name.trim()
-  return trimmed.length > 0 && !/[\\/]/.test(trimmed)
+  return trimmed.length > 0 && !/[\\]/.test(trimmed)
 }

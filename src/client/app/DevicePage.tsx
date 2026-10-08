@@ -106,9 +106,9 @@ export function DevicePage() {
   const connectedDevices = devices.filter((d) => d.state === "device")
 
   return (
-    <div className="flex flex-col h-[100dvh] min-h-0 overflow-hidden">
+    <div className="flex flex-col h-dvh min-h-0 overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
+      <div className="flex items-center justify-start px-4 py-3 border-b border-border shrink-0">
         <div className="flex items-center gap-2">
           <Smartphone className="h-4 w-4 text-muted-foreground" />
           <span className="text-sm font-medium">Device Manager</span>

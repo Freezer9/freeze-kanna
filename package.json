@@ -49,12 +49,16 @@
     "test": "bun test",
     "test:cloud": "bun test ./src/server/cloud/wire.e2e.ts",
     "prepublishOnly": "bun run build",
-    "smoke:package": "bun run ./scripts/smoke-package.ts"
+    "smoke:package": "bun run ./scripts/smoke-package.ts",
+    "deploy:vps": "bash ./scripts/deploy-vps.sh"
   },
   "dependencies": {
     "@mariozechner/pi-ai": "0.73.1",
     "@mariozechner/pi-coding-agent": "0.73.1",
-    "cloudflared": "^0.7.1"
+    "cloudflared": "^0.7.1",
+    "ioredis": "^6.0.0",
+    "libsodium-wrappers": "^0.8.4",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.277",
@@ -75,7 +79,9 @@
     "@tailwindcss/postcss": "^4.1.18",
     "@tailwindcss/typography": "^0.5.19",
     "@types/bun": "latest",
+    "@types/libsodium-wrappers": "^0.8.2",
     "@types/node": "^24.10.1",
+    "@types/pg": "^8.23.1",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "5.1.1",

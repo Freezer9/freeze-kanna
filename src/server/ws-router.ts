@@ -19,6 +19,8 @@ import { killLocalHttpServer, listLocalHttpServers } from "./local-http-servers"
 import type { PortTunnelManager } from "./port-tunnels"
 import { cloneRepository, createDirectory, ensureProjectDirectory, initializeProjectDirectory, listDirectory, resolveClonePath, resolveLocalPath } from "./paths"
 import { listRecentGitHubRepos } from "./github"
+import { deleteSecret, deleteVariable, getActionsOverview, getEnvDetail, setSecret, setVariable } from "./github-actions"
+import { addConnection, getConnectionStatuses, pgListDatabases, pgListSchemas, pgListTables, pgQuery, pgQueryTable, redisScan, redisGetKey, redisDeleteKey, removeConnection, testConnection } from "./db-browser"
 import { SERVER_PROVIDERS, applyPiFaveModels } from "./provider-catalog"
 import { readProjectQuickActions, writeProjectQuickActions } from "./project-quick-actions"
 import { installSkill, listGlobalSkillsWithSources, listInstalledSkills, searchSkills, uninstallSkill } from "./skills"
@@ -1533,6 +1535,124 @@ export function createWsRouter({
         case "github.listRecentRepos": {
           const result = await listRecentGitHubRepos()
           send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result })
+          return
+        }
+        case "github.actions.getOverview": {
+          const token = appSettings.getSnapshot().githubActionsToken
+          if (!token) {
+            send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: { error: "no_token" } })
+            return
+          }
+          const result = await getActionsOverview(command.repoSlug, token)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result })
+          return
+        }
+        case "github.actions.getEnvDetail": {
+          const token = appSettings.getSnapshot().githubActionsToken
+          if (!token) {
+            send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: { error: "no_token" } })
+            return
+          }
+          const result = await getEnvDetail(command.repoSlug, command.envName, token)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result })
+          return
+        }
+        case "github.actions.setSecret": {
+          const token = appSettings.getSnapshot().githubActionsToken
+          if (!token) throw new Error("No GitHub PAT configured")
+          await setSecret(command.repoSlug, command.secretName, command.secretValue, token, command.envName)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id })
+          return
+        }
+        case "github.actions.deleteSecret": {
+          const token = appSettings.getSnapshot().githubActionsToken
+          if (!token) throw new Error("No GitHub PAT configured")
+          await deleteSecret(command.repoSlug, command.secretName, token, command.envName)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id })
+          return
+        }
+        case "github.actions.setVariable": {
+          const token = appSettings.getSnapshot().githubActionsToken
+          if (!token) throw new Error("No GitHub PAT configured")
+          await setVariable(command.repoSlug, command.varName, command.varValue, token, command.envName, command.isNew)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id })
+          return
+        }
+        case "github.actions.deleteVariable": {
+          const token = appSettings.getSnapshot().githubActionsToken
+          if (!token) throw new Error("No GitHub PAT configured")
+          await deleteVariable(command.repoSlug, command.varName, token, command.envName)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id })
+          return
+        }
+        case "db.addConnection": {
+          const status = await addConnection(command.config)
+          const snap = appSettings.getSnapshot()
+          const existing = snap.dbConnections ?? []
+          if (!existing.find((c) => c.id === command.config.id)) {
+            await appSettings.writePatch({ dbConnections: [...existing, command.config] })
+            await broadcastFilteredSnapshots({ includeAppSettings: true })
+          }
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: status })
+          return
+        }
+        case "db.removeConnection": {
+          await removeConnection(command.id)
+          const snap = appSettings.getSnapshot()
+          await appSettings.writePatch({
+            dbConnections: (snap.dbConnections ?? []).filter((c) => c.id !== command.id),
+          })
+          await broadcastFilteredSnapshots({ includeAppSettings: true })
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id })
+          return
+        }
+        case "db.testConnection": {
+          const status = await testConnection(command.id)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: status })
+          return
+        }
+        case "db.listConnections": {
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: getConnectionStatuses() })
+          return
+        }
+        case "db.pg.listDatabases": {
+          const databases = await pgListDatabases(command.id)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: databases })
+          return
+        }
+        case "db.pg.listSchemas": {
+          const schemas = await pgListSchemas(command.id, command.database)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: schemas })
+          return
+        }
+        case "db.pg.listTables": {
+          const tables = await pgListTables(command.id, command.schema, command.database)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: tables })
+          return
+        }
+        case "db.pg.queryTable": {
+          const data = await pgQueryTable(command.id, command.schema, command.table, command.offset, command.limit, command.database)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: data })
+          return
+        }
+        case "db.pg.query": {
+          const data = await pgQuery(command.id, command.sql)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: data })
+          return
+        }
+        case "db.redis.scan": {
+          const data = await redisScan(command.id, command.pattern, command.cursor)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: data })
+          return
+        }
+        case "db.redis.getKey": {
+          const data = await redisGetKey(command.id, command.key)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: data })
+          return
+        }
+        case "db.redis.deleteKey": {
+          await redisDeleteKey(command.id, command.key)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id })
           return
         }
         case "project.rename": {

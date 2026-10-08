@@ -26,7 +26,7 @@ export interface ProjectRightSidebarVisibilityState {
 /** The widget disclosures whose open state is remembered per project. */
 // Usage is one card per harness, so one disclosure each. The bare "usage" is
 // the single card from before that, left in the type so persisted state reads.
-export type WidgetDisclosureId = "changes" | "history" | "ports" | "quickActions" | "usage" | `usage:${AgentProvider}`
+export type WidgetDisclosureId = "changes" | "history" | "ports" | "quickActions" | "usage" | `usage:${AgentProvider}` | "githubActions" | "githubRuns" | "githubEnvs" | "githubSecrets" | "githubVars" | "database"
 
 export interface ProjectRightSidebarUiState {
   /**
@@ -82,7 +82,7 @@ interface RightSidebarState {
   setChatViewer: (chatKey: string, viewer: ChatViewerState | null) => void
 }
 
-export const DEFAULT_RIGHT_SIDEBAR_SIZE = 420
+export const DEFAULT_RIGHT_SIDEBAR_SIZE = 480
 export const RIGHT_SIDEBAR_MIN_WIDTH_PX = 370
 /** The same ceiling as the left sidebar's. */
 export const RIGHT_SIDEBAR_MAX_WIDTH_PX = SIDEBAR_MAX_WIDTH_PX

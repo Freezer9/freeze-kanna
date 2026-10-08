@@ -29,7 +29,8 @@ export function resolveEffectiveEditorPreset(args: {
 export function isEditorInstalled(preset: EditorPreset, installedEditors: EditorPreset[] | null) {
   if (!installedEditors) return true
   // "custom" is the user's own command template, not an app to look for.
-  return preset === "custom" || installedEditors.includes(preset)
+  // "vscode" is always available: opened client-side via vscode:// URI or web URL.
+  return preset === "custom" || preset === "vscode" || installedEditors.includes(preset)
 }
 
 /** The editor in an `OpenAppValue`, or `null` for Finder, Terminal, the forge… */

@@ -119,6 +119,8 @@ export function GeneralSection({
   const paneVisibility = appSettings?.paneVisibility ?? { widgets: "chat", terminal: "chat" }
   const transcriptWindow = appSettings?.transcript?.windowAssistantMessages ?? DEFAULT_TRANSCRIPT_WINDOW_ASSISTANT_MESSAGES
   const [transcriptWindowDraft, setTranscriptWindowDraft] = useState(String(transcriptWindow))
+  const vsCodeWebUrl = appSettings?.vsCodeWebUrl ?? ""
+  const [vsCodeWebUrlDraft, setVSCodeWebUrlDraft] = useState(vsCodeWebUrl)
   const [appSettingsError, setAppSettingsError] = useState<string | null>(null)
   const [analyticsDialogOpen, setAnalyticsDialogOpen] = useState(false)
 
@@ -566,6 +568,26 @@ export function GeneralSection({
               </SettingsField>
             </SettingsRow>
           ) : null}
+
+          <SettingsRow
+            wideControl
+            title="VS Code Web URL"
+            description="URL of your VS Code server (code serve-web). Include the connection token if set. Clicking 'VS Code' in the Open menu will open this URL with the project folder."
+          >
+            <SettingsField hint="e.g. https://host.ts.net?tkn=yourtoken">
+              <Input
+                type="text"
+                value={vsCodeWebUrlDraft}
+                onChange={(event) => setVSCodeWebUrlDraft(event.target.value)}
+                onBlur={() => void handleWriteAppSettings({ vsCodeWebUrl: vsCodeWebUrlDraft.trim() })}
+                onKeyDown={(event) => handleSettingsInputKeyDown(event, () => void handleWriteAppSettings({ vsCodeWebUrl: vsCodeWebUrlDraft.trim() }))}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder="https://..."
+                className={cn(SETTINGS_CONTROL_CLASS, "font-mono @2xl:w-80")}
+              />
+            </SettingsField>
+          </SettingsRow>
 
           <SettingsRow def={SETTINGS_ROWS.newProjectsDirectory} wideControl>
             <SettingsField

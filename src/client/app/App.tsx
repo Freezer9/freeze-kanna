@@ -26,7 +26,9 @@ import { OpenRouterCallbackPage } from "./OpenRouterCallbackPage"
 const SettingsPage = lazy(() => import("./SettingsPage").then((m) => ({ default: m.SettingsPage })))
 const WorkflowsGalleryPage = lazy(() => import("./WorkflowsGalleryPage").then((m) => ({ default: m.WorkflowsGalleryPage })))
 import { TerminalPage } from "./TerminalPage"
-import { DevicePage } from "./DevicePage"
+import { DevicePanel } from "./DevicePanel"
+import { ServicePanel } from "./ServicePanel"
+import { FolderPanel } from "./FolderPanel"
 import { useKannaState } from "./useKannaState"
 import { useMigrateChannelPins } from "./useMigrateChannelPins"
 import { useSidebarStore } from "../stores/sidebarStore"
@@ -263,7 +265,7 @@ function KannaLayout() {
   const chatSoundId = useChatSoundPreferencesStore((store) => store.chatSoundId)
   const chatBrowserNotificationPreference = useChatSoundPreferencesStore((store) => store.chatBrowserNotificationPreference)
   // Pages with no header of their own get a floating back button on mobile.
-  const showMobileBackButton = location.pathname === "/home" || location.pathname === "/terminal" || location.pathname === "/device"
+  const showMobileBackButton = location.pathname === "/home" || location.pathname === "/terminal"
   // Selected as the finished string rather than derived from the snapshot: the
   // title changes when a chat is renamed or a badge count moves, and this hook
   // should not re-render the layout for anything else the sidebar carries.
@@ -498,6 +500,9 @@ export function App() {
   return (
     <TooltipProvider>
       <AppDialogProvider>
+        <DevicePanel />
+        <ServicePanel />
+        <FolderPanel />
         <Routes>
           {/* Rendered outside the layout: opened as a bare OAuth popup. */}
           <Route path="/oauth/openrouter/callback" element={<OpenRouterCallbackPage />} />
@@ -519,7 +524,6 @@ export function App() {
                 there; beside it on desktop goes what `/` shows. */}
             <Route path="/project/:projectId" element={<div className="hidden md:contents"><LocalProjectsPage /></div>} />
             <Route path="/terminal" element={<TerminalPage />} />
-            <Route path="/device" element={<DevicePage />} />
             {/* Every state of the Tasks and Workflow widgets, on made-up data. */}
             <Route path="/workflows" element={<Suspense fallback={null}><WorkflowsGalleryPage /></Suspense>} />
           </Route>

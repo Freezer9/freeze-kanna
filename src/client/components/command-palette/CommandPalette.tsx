@@ -2031,7 +2031,7 @@ export function CommandPalette({ state }: { state: KannaState }) {
                 </div>
               ) : !createNameValid ? (
                 <div className="px-4 py-3 text-sm text-muted-foreground">
-                  Project names can't contain slashes.
+                  Project name is invalid. Use <code className="font-mono">Org/Name</code> for subfolders.
                 </div>
               ) : (
                 <CommandGroup>

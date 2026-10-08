@@ -1,4 +1,4 @@
-import { BookText, Command, FlaskConical, Gauge, LaptopMinimal, MessageSquareQuote, ScrollText, Settings2, type LucideIcon } from "lucide-react"
+import { BookText, Command, FlaskConical, Gauge, GitBranch, LaptopMinimal, MessageSquareQuote, ScrollText, Settings2, type LucideIcon } from "lucide-react"
 import { macSetupAvailable } from "../../lib/macApp"
 
 /**
@@ -47,6 +47,12 @@ export const SETTINGS_SECTIONS = [
     label: "Usage",
     icon: Gauge as LucideIcon,
     subtitle: "Subscription rate limits for each harness, with reset times.",
+  },
+  {
+    id: "github",
+    label: "GitHub",
+    icon: GitBranch as LucideIcon,
+    subtitle: "Personal Access Token for the GitHub Actions widget.",
   },
   {
     id: "labs",
@@ -281,6 +287,14 @@ export const SETTINGS_ROWS = defineRows({
     title: "Full Disk Access",
     description: "Lets agents work on projects anywhere in your home folder without macOS asking about each protected folder.",
     keywords: ["privacy", "permission", "tcc", "desktop", "documents", "downloads", "icloud"],
+  },
+
+  // GitHub
+  githubActionsToken: {
+    sectionId: "github" as const,
+    title: "GitHub Personal Access Token",
+    description: "PAT used by the GitHub Actions widget to fetch workflow runs, environments, secrets and variables.",
+    keywords: ["pat", "token", "actions", "workflows", "environments", "secrets", "variables"],
   },
 
   // Labs
