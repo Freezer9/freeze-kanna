@@ -20,6 +20,8 @@ export interface SidebarThread {
   projectLabel: ProjectSidebarLabel
   /** The project's own icon (`SidebarProjectGroup.iconUrl`), for rows that show it. */
   projectIconUrl?: string
+  /** "cowork" when the chat is in a cowork's folder, not a project. */
+  kind?: "cowork"
   archived: boolean
   lastActivityAt: number
   row: SidebarChatRow
@@ -134,6 +136,7 @@ export function flattenSidebarThreads(data: SidebarData): SidebarThread[] {
           projectTitle: group.title,
           projectLabel,
           ...(group.iconUrl ? { projectIconUrl: group.iconUrl } : {}),
+          ...(group.kind ? { kind: group.kind } : {}),
           archived,
           lastActivityAt: activityAt(row),
           row,

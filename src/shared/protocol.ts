@@ -233,6 +233,10 @@ export type ClientCommand =
       terminal?: TerminalPreset
     }
   | { type: "chat.create"; projectId: string }
+  /** Makes a cowork folder and its first chat in one step. Answers `{ projectId, chatId }`. */
+  | { type: "cowork.create"; title?: string }
+  /** Hides a cowork and its chats; `deleteFiles` also removes its folder from disk. */
+  | { type: "cowork.delete"; projectId: string; deleteFiles?: boolean }
   | { type: "chat.fork"; chatId: string }
   | { type: "chat.rename"; chatId: string; title: string }
   | { type: "chat.setPinned"; chatId: string; pinned: boolean }

@@ -66,7 +66,7 @@ describe("rightSidebarStore", () => {
     useRightSidebarStore.getState().setSize(480)
     expect(useRightSidebarStore.getState().size).toBe(480)
 
-    useRightSidebarStore.getState().setSize(900)
+    useRightSidebarStore.getState().setSize(RIGHT_SIDEBAR_MAX_WIDTH_PX + 500)
     expect(useRightSidebarStore.getState().size).toBe(RIGHT_SIDEBAR_MAX_WIDTH_PX)
   })
 

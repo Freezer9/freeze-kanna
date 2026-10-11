@@ -239,6 +239,16 @@ export function orderTaskLog(tasks: readonly SubagentActivity[]): SubagentActivi
 }
 
 /**
+ * Everything still running is a shell or a monitor: a process left going (a
+ * dev server, a watcher), not a subagent doing work. A chat waiting on only
+ * those says so, since the process may never end.
+ */
+export function onlyProcessesRunning(tasks: readonly SubagentActivity[]): boolean {
+  const running = tasks.filter((task) => task.status === "running")
+  return running.length > 0 && running.every((task) => task.type === "shell" || task.type === "monitor")
+}
+
+/**
  * The runs the Workflow card opens up: every one still running, or when none
  * is, the latest to have run, whether its turn is going or long over.
  */

@@ -2,6 +2,8 @@ import { memo, useCallback, useMemo, useState, type ReactNode } from "react"
 import type { AgentProvider, ChatSchedule, ProviderCatalogEntry, SubagentActivity, TranscriptEntry } from "../../../../shared/types"
 import type { KannaSocket } from "../../../app/socket"
 import { useComposer } from "../../../hooks/useComposer"
+import { useIsCowork } from "../../../stores/sidebarStore"
+import { ArtifactsWidget } from "./ArtifactsWidget"
 import { AttachmentsWidget } from "./AttachmentsWidget"
 import { deriveSentAttachments, deriveSubagentToolIds, latestWorkflows, orderTaskLog } from "./derive"
 import { PortsWidget } from "./PortsWidget"
@@ -81,6 +83,9 @@ function WidgetsSidebarImpl({
   const tasks = useMemo(() => orderTaskLog(subagents), [subagents])
   const workflows = useMemo(() => latestWorkflows(subagents), [subagents])
   const stopControl = useStopTask(socket, chatId, subagents)
+  // A cowork is a folder of its own, not a repo or a project with servers and
+  // scripts: it gets Artifacts instead of the git, ports and quick-action cards.
+  const isCowork = useIsCowork(projectId)
   const [portsRefreshRequest, setPortsRefreshRequest] = useState(0)
   const runQuickAction = useCallback((command: string) => {
     onRunQuickAction(command)
@@ -112,14 +117,22 @@ function WidgetsSidebarImpl({
         <WidgetPresence show={schedules.length > 0}>
           <SchedulesWidget schedules={schedules} chatId={chatId} onEdit={onEditSchedule} />
         </WidgetPresence>
-        {gitWidgets}
+        {isCowork ? (
+          <WidgetPresence show>
+            <ArtifactsWidget projectId={projectId} active={active} refreshKey={entries.length} />
+          </WidgetPresence>
+        ) : gitWidgets}
         <WidgetPresence show={attachments.length > 0}>
           <AttachmentsWidget attachments={attachments} />
         </WidgetPresence>
-        <PortsWidget projectId={projectId} socket={socket} active={active} refreshRequest={portsRefreshRequest} />
-<WidgetPresence show>
-          <QuickActionsWidget projectId={projectId} socket={socket} onRun={runQuickAction} />
-        </WidgetPresence>
+        {isCowork ? null : (
+          <>
+            <PortsWidget projectId={projectId} socket={socket} active={active} refreshRequest={portsRefreshRequest} />
+            <WidgetPresence show>
+              <QuickActionsWidget projectId={projectId} socket={socket} onRun={runQuickAction} />
+            </WidgetPresence>
+          </>
+        )}
         <UsageWidgets projectId={projectId} socket={socket} active={active} selectedProvider={selectedProvider} showAll={isNewChat} />
       </div>
     </div>

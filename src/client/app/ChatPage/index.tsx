@@ -11,6 +11,7 @@ import type { SidebarThread } from "../../lib/thread-sections"
 import type { ThreadRowMenuActions } from "../../components/chat-ui/sidebar/ThreadRow"
 import { WidgetsSidebar } from "../../components/chat-ui/widgets/WidgetsSidebar"
 import { scheduleEditPrompt } from "../../components/chat-ui/widgets/SchedulesWidget"
+import { onlyProcessesRunning } from "../../components/chat-ui/widgets/derive"
 import { ChatReferenceProvider, ChatSchedulesProvider, type ChatReferenceActions, type ChatSchedulesValue } from "../../components/chat-ui/chat-reference"
 // Code-split: GitWidgets pulls @pierre/diffs, which pulls shiki core and ~300
 // language grammars. The widget column is not first paint, so none of that
@@ -43,7 +44,7 @@ import { getChatViewer, openViewer, useChatViewer, useViewerStore, viewerWidthCl
 import type { ChatPreviewContext } from "./ChatPreview"
 import { useOpenChat } from "../useOpenChat"
 import type { DiffViewerContext } from "../../components/chat-ui/git/DiffViewer"
-import { useProjectRepoUrl, useSidebarChatHasMessages } from "../../stores/sidebarStore"
+import { useIsCowork, useProjectRepoUrl, useSidebarChatHasMessages } from "../../stores/sidebarStore"
 import { useAppSettingsStore } from "../../stores/appSettingsStore"
 import { DEFAULT_PROJECT_TERMINAL_LAYOUT, isTerminalVisible, useTerminalLayoutStore } from "../../stores/terminalLayoutStore"
 import { usePaneChatKey } from "../../lib/paneVisibility"
@@ -524,6 +525,7 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
     : state.messages.length === 0 && state.runtime?.title === "New Chat"
   settledShowEmptyStateRef.current = showEmptyState
   const projectId = state.activeProjectId
+  const navbarIsCowork = useIsCowork(projectId ?? null)
   const projectTerminalLayout = useTerminalLayoutStore((store) => (projectId ? store.projects[projectId] : undefined))
   const storedTerminalLayout = projectTerminalLayout ?? DEFAULT_PROJECT_TERMINAL_LAYOUT
   // Set to the active chat when that pane opens and closes per chat, null when
@@ -1337,6 +1339,7 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
           latestToolIds={state.latestToolIds}
           isProcessing={state.isProcessing}
           runtimeStatus={state.runtimeStatus}
+          waitingOnProcess={onlyProcessesRunning(state.runtime?.subagents ?? EMPTY_SUBAGENTS)}
           isDraining={state.isDraining}
           commandError={state.commandError}
           onStopDraining={state.handleStopDraining}
@@ -1640,7 +1643,8 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
       rightSidebarShortcut={resolvedKeybindings.bindings.toggleRightSidebar}
       branchName={state.chatDiffSnapshot?.branchName}
       titleSlot={navbarTitle}
-      hideBranchLabel={chatTabsEnabled}
+      // A cowork has no repo to set up, so the label that would say "Setup Git" is left off.
+      hideBranchLabel={chatTabsEnabled || navbarIsCowork}
       repoUrl={activeProjectRepoUrl}
       hasGitRepo={state.chatDiffSnapshot?.status !== "no_repo"}
       gitStatus={state.chatDiffSnapshot?.status}

@@ -136,7 +136,8 @@ function ask(socketPath: string, request: InstanceRequest, timeoutMs: number): P
     socket.once("connect", () => send(socket, request))
     // `on`, not `once`: Bun can emit a failed connect's error twice.
     socket.on("error", (error: NodeJS.ErrnoException) => {
-      finish(error.code === "ENOENT" || error.code === "ECONNREFUSED" ? { kind: "none" } : { kind: "noAnswer" })
+      // ENOTSOCK: something that is not a socket sits at the path, so no Kanna listens there.
+      finish(error.code === "ENOENT" || error.code === "ECONNREFUSED" || error.code === "ENOTSOCK" ? { kind: "none" } : { kind: "noAnswer" })
     })
     readLines(socket, (message) => finish({ kind: "answer", message }))
   })

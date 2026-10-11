@@ -253,3 +253,13 @@ describe("ThreadRowContent detail label", () => {
     expect(html).toContain("3")
   })
 })
+
+describe("ThreadRowContent cowork marker", () => {
+  test("a cowork's row shows the cowork mark where a cross-project list shows the project icon", () => {
+    const cowork = { ...thread(), kind: "cowork" as const }
+
+    expect(renderRow({ thread: cowork, showProjectIcon: true, detailLabel: null })).toContain('aria-label="Cowork"')
+    expect(renderRow({ thread: thread(), showProjectIcon: true, detailLabel: null })).not.toContain('aria-label="Cowork"')
+    expect(renderRow({ thread: cowork, detailLabel: null })).not.toContain('aria-label="Cowork"')
+  })
+})

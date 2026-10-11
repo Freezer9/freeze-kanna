@@ -121,6 +121,14 @@ export function parentChatIdOf(data: SidebarData, chatId: string | null): string
   return null
 }
 
+export function useIsCowork(projectId: string | null): boolean {
+  return useSidebarStore((state) => (
+    projectId
+      ? state.data.projectGroups.find((group) => group.groupKey === projectId)?.kind === "cowork"
+      : false
+  ))
+}
+
 export function useProjectRepoUrl(projectId: string | null): string | undefined {
   return useSidebarStore((state) => (
     projectId

@@ -14,6 +14,7 @@ import type {
 } from "../shared/types"
 import type { WorkingTreeProbe } from "./diff-store"
 import type { ProjectRepoLabel } from "./worktree-probe"
+import { isPathInCoworksRoot } from "./coworks"
 import type { ChatRecord, StoreState, TouchedFile } from "./events"
 import { resolveLocalPath } from "./paths"
 import { SERVER_PROVIDERS } from "./provider-catalog"
@@ -312,6 +313,7 @@ export function deriveSidebarData(
       realTitle: project.title,
       ...(project.sidebarTitle ? { sidebarTitle: project.sidebarTitle } : {}),
       ...(project.pinnedAt ? { pinnedAt: project.pinnedAt } : {}),
+      ...(project.kind ? { kind: project.kind } : {}),
       ...(repoLabel ? { repoName: repoLabel.repoName } : {}),
       // Only ever stated when known. A label answers it outright; otherwise the
       // probe has to have looked and come back empty-handed.
@@ -387,6 +389,8 @@ export function deriveLocalProjectsSnapshot(
     if (hiddenPaths.has(normalizedPath)) continue
     if (hasHiddenPathSegment(normalizedPath)) continue
     if (isCodexScratchWorkspacePath(normalizedPath)) continue
+    // A cowork's sessions are in the providers' history like any folder's.
+    if (isPathInCoworksRoot(normalizedPath)) continue
     projects.set(normalizedPath, {
       localPath: normalizedPath,
       title: project.title,
@@ -397,7 +401,7 @@ export function deriveLocalProjectsSnapshot(
     })
   }
 
-  for (const project of [...state.projectsById.values()].filter((entry) => !entry.deletedAt)) {
+  for (const project of [...state.projectsById.values()].filter((entry) => !entry.deletedAt && entry.kind !== "cowork")) {
     const chats = [...state.chatsById.values()].filter((chat) => chat.projectId === project.id && !chat.deletedAt && !chat.archivedAt)
     const lastOpenedAt = chats.reduce(
       (latest, chat) => Math.max(latest, getSidebarChatSortTimestamp(chat)),

@@ -14,7 +14,12 @@ import {
   resetServerProvidersForTests,
   serviceTierFromModelOptions,
 } from "./provider-catalog"
-import { DEFAULT_PI_FAVE_MODELS, DEFAULT_PI_MODEL, resolveClaudeApiModelId } from "../shared/types"
+import { DEFAULT_PI_FAVE_MODELS, DEFAULT_PI_MODEL, modelIdFamily, PROVIDERS, resolveClaudeApiModelId } from "../shared/types"
+
+// Antigravity entries come from the proxy, not the SDK, so a rebuild keeps them after the SDK's families.
+const PROXY_MODELS = (PROVIDERS.find((provider) => provider.id === "claude")?.models ?? [])
+  .filter((model) => modelIdFamily(model.id) !== model.id)
+  .map((model) => [model.id, model.label])
 
 describe("provider catalog normalization", () => {
   afterEach(() => {
@@ -391,6 +396,7 @@ describe("provider catalog normalization", () => {
       ["opus", "Opus 5"],
       ["sonnet", "Sonnet 5"],
       ["haiku", "Haiku 4.5"],
+      ...PROXY_MODELS,
     ])
     // The recommended ("default") row drives the default model.
     expect(claude?.defaultModel).toBe("sonnet")
@@ -416,6 +422,7 @@ describe("provider catalog normalization", () => {
       ["fable", "Fable 5"],
       ["sonnet", "Sonnet 5"],
       ["nova", "Nova 2"],
+      ...PROXY_MODELS,
     ])
     // Fable keeps its pinned fixed window; the [1m] variant row collapses
     // into sonnet's context window selector rather than its own entry.

@@ -25,7 +25,7 @@ interface SidebarViewState {
 function readStoredSidebarView(): ReturnView {
   if (typeof window === "undefined") return "recents"
   const stored = window.localStorage.getItem(SIDEBAR_VIEW_STORAGE_KEY)
-  return stored === "projects" || stored === "channels" ? stored : "recents"
+  return stored === "projects" || stored === "channels" || stored === "coworks" ? stored : "recents"
 }
 
 export const useSidebarViewStore = create<SidebarViewState>()((set) => ({

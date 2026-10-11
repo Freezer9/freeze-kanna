@@ -232,6 +232,7 @@ export type ProjectEvent = {
   projectId: string
   localPath: string
   title: string
+  kind?: "cowork"
 } | {
   v: 2
   type: "project_sidebar_renamed"

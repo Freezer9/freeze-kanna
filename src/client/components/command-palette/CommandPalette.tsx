@@ -6,6 +6,7 @@ import {
   Brain,
   Check,
   Copy,
+  Briefcase,
   CornerDownRight,
   ExternalLink,
   EyeOff,
@@ -81,6 +82,7 @@ import {
   CommandItem,
   CommandList,
 } from "../ui/command"
+import { isCoworkProject, projectGroupsOnly } from "../../lib/cowork-groups"
 import { listedThreads } from "../../lib/thread-sections"
 import {
   computeSidebarThreadSections,
@@ -296,7 +298,7 @@ export function CommandPalette({ state }: { state: KannaState }) {
 
   const threads = useMemo(() => listedThreads(flattenSidebarThreads(sidebarData)), [sidebarData])
   const paletteProjects = useMemo(
-    () => flattenVisibleProjectGroups(sidebarData.projectGroups),
+    () => flattenVisibleProjectGroups(projectGroupsOnly(sidebarData.projectGroups)),
     [sidebarData]
   )
   const settingsEntries = useMemo(() => getSettingsPaletteEntries(), [])
@@ -450,6 +452,12 @@ export function CommandPalette({ state }: { state: KannaState }) {
     void runClone(repo)
   }, [runClone])
 
+  // A cowork is one chat's own folder: it is not a project to start chats in, browse or focus.
+  const currentProjectIsCowork = useMemo(
+    () => isCoworkProject(sidebarData.projectGroups, projectId),
+    [projectId, sidebarData.projectGroups]
+  )
+
   const currentProjectTitle = useMemo(
     () => (projectId
       ? sidebarData.projectGroups.find((group) => group.groupKey === projectId)?.title ?? null
@@ -483,7 +491,7 @@ export function CommandPalette({ state }: { state: KannaState }) {
     const chatShortcuts = (action: Parameters<typeof getBindingsForAction>[1]) =>
       getBindingsForAction(state.keybindings, action)[0]
 
-    if (projectId) {
+    if (projectId && !currentProjectIsCowork) {
       list.push({
         id: "new-thread-current",
         title: currentProjectTitle ? `New Chat in ${currentProjectTitle}` : "New Chat in Current...",
@@ -510,7 +518,7 @@ export function CommandPalette({ state }: { state: KannaState }) {
     // Focus mode narrows the sidebar to the current project. The exit variant
     // stays offered even with no current project, so the sidebar can always be
     // widened back out from here.
-    if (projectId || focusModeEnabled) {
+    if ((projectId && !currentProjectIsCowork) || focusModeEnabled) {
       list.push({
         id: "toggle-focus-mode",
         title: focusModeEnabled
@@ -542,6 +550,17 @@ export function CommandPalette({ state }: { state: KannaState }) {
         run: () => pushPage({ page: "hide-project" }),
       })
     }
+
+    list.push({
+      id: "new-cowork",
+      title: "New Cowork",
+      keywords: ["cowork", "workspace", "automation", "task", "no project", "scratch", "create chat", "start"],
+      icon: <Briefcase className={ICON_CLASS} />,
+      run: () => {
+        close()
+        void state.handleCreateCowork()
+      },
+    })
 
     list.push({
       id: "new-project",
@@ -777,7 +796,7 @@ export function CommandPalette({ state }: { state: KannaState }) {
           },
         })
       }
-      if (currentChatGroup) {
+      if (currentChatGroup && !currentProjectIsCowork) {
         list.push({
           id: "hide-project",
           title: `Hide ${currentChatGroup.title}`,
@@ -943,6 +962,7 @@ export function CommandPalette({ state }: { state: KannaState }) {
     composer,
     currentChatGroup,
     currentChatRow,
+    currentProjectIsCowork,
     currentProjectTitle,
     editorCommandTemplate,
     editorPreset,
@@ -966,6 +986,7 @@ export function CommandPalette({ state }: { state: KannaState }) {
     state.handleArchiveChat,
     state.handleCopyPath,
     state.handleCreateChat,
+    state.handleCreateCowork,
     state.handleForkChat,
     state.handleHideProject,
     state.handleOpenExternal,
@@ -1113,7 +1134,7 @@ export function CommandPalette({ state }: { state: KannaState }) {
     if (page === "new-thread") {
       return groupProjectsForNewChat({
         projects: state.localProjects?.projects ?? [],
-        projectGroups: sidebarData.projectGroups,
+        projectGroups: projectGroupsOnly(sidebarData.projectGroups),
         currentProjectId: currentChatGroup?.groupKey ?? projectId,
         search: trimmedQuery,
         pendingSendTimes,

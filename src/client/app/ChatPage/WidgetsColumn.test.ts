@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { DEFAULT_RIGHT_SIDEBAR_SIZE } from "../../stores/rightSidebarStore"
+import { DEFAULT_RIGHT_SIDEBAR_SIZE, RIGHT_SIDEBAR_MAX_WIDTH_PX } from "../../stores/rightSidebarStore"
 import { getWidgetsColumnWidthPx } from "./WidgetsColumn"
 
 describe("getWidgetsColumnWidthPx", () => {
@@ -12,7 +12,7 @@ describe("getWidgetsColumnWidthPx", () => {
   })
 
   test("stops at the left sidebar's maximum width", () => {
-    expect(getWidgetsColumnWidthPx(1_200, 2_000)).toBe(520)
+    expect(getWidgetsColumnWidthPx(2_000, 4_000)).toBe(RIGHT_SIDEBAR_MAX_WIDTH_PX)
   })
 
   test("leaves the chat its minimum share of a narrow page", () => {
@@ -20,7 +20,7 @@ describe("getWidgetsColumnWidthPx", () => {
   })
 
   test("uses its bounds alone before the page has a width", () => {
-    expect(getWidgetsColumnWidthPx(1_200, 0)).toBe(520)
+    expect(getWidgetsColumnWidthPx(2_000, 0)).toBe(RIGHT_SIDEBAR_MAX_WIDTH_PX)
   })
 
   test("falls back to the default for a width that isn't a number", () => {

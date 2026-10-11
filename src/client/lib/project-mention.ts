@@ -1,4 +1,5 @@
 import type { SidebarProjectGroup } from "../../shared/types"
+import { isCoworkGroup } from "./cowork-groups"
 
 /**
  * Helpers for the composer's "@" project menu. Pure functions so they can be
@@ -42,7 +43,7 @@ export function getActiveProjectMention(value: string, caretPosition: number): A
 export function projectMentionCandidates(groups: SidebarProjectGroup[], currentPath: string | null): ProjectMentionItem[] {
   const items: ProjectMentionItem[] = []
   for (const group of groups) {
-    if (!group.localPath || group.localPath === currentPath) continue
+    if (!group.localPath || group.localPath === currentPath || isCoworkGroup(group)) continue
     let lastActivityAt = 0
     for (const chat of group.chats) {
       lastActivityAt = Math.max(lastActivityAt, chat.lastMessageAt ?? chat._creationTime)

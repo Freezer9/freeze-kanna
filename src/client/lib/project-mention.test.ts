@@ -54,6 +54,12 @@ describe("projectMentionCandidates", () => {
     )
     expect(items.map((entry) => entry.projectId)).toEqual(["new", "old", "empty"])
   })
+
+  test("leaves out coworks: their folders are not projects to mention", () => {
+    const cowork: SidebarProjectGroup = { ...group("cowork", "/c/cowork", 99), kind: "cowork" }
+    const items = projectMentionCandidates([group("a", "/p/a", 1), cowork], null)
+    expect(items.map((entry) => entry.projectId)).toEqual(["a"])
+  })
 })
 
 describe("filterProjectMentionItems", () => {

@@ -26,7 +26,7 @@ export interface ProjectRightSidebarVisibilityState {
 /** The widget disclosures whose open state is remembered per project. */
 // Usage is one card per harness, so one disclosure each. The bare "usage" is
 // the single card from before that, left in the type so persisted state reads.
-export type WidgetDisclosureId = "changes" | "history" | "ports" | "quickActions" | "usage" | `usage:${AgentProvider}` | "githubActions" | "githubRuns" | "githubEnvs" | "githubSecrets" | "githubVars" | "database"
+export type WidgetDisclosureId = "changes" | "history" | "ports" | "quickActions" | "usage" | `usage:${AgentProvider}` | "githubActions" | "githubRuns" | "githubEnvs" | "githubSecrets" | "githubVars" | "database" | "artifacts"
 
 export interface ProjectRightSidebarUiState {
   /**

@@ -150,8 +150,8 @@ describe("getOpenAppItems", () => {
 
     expect(items.map((item) => [item.value, item.installed])).toEqual([
       ["editor:cursor", true],
+      ["editor:vscode", true],
       ["editor:zed", true],
-      ["editor:vscode", false],
       ["editor:windsurf", false],
       ["editor:xcode", false],
       ["finder", true],

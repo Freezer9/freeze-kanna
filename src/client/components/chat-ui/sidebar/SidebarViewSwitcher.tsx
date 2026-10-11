@@ -1,10 +1,10 @@
-import { Archive, Folder, Hash, ListFilter, MessageCircle } from "lucide-react"
+import { Archive, Briefcase, Folder, Hash, ListFilter, MessageCircle } from "lucide-react"
 import { cn } from "../../../lib/utils"
 import { buttonVariants } from "../../ui/button"
 import { InputPopover, PopoverMenuItem } from "../ChatPreferenceControls"
 
 /** Which view the sidebar shows when the recent-chats Labs mode is enabled. */
-export type SidebarView = "recents" | "projects" | "channels" | "archived"
+export type SidebarView = "recents" | "projects" | "channels" | "coworks" | "archived"
 
 /**
  * Swaps the sidebar between its Chats, Projects, Channels and Archived views.
@@ -62,6 +62,15 @@ export function SidebarViewSwitcher({
             selected={view === "channels"}
             icon={<Hash className="h-4 w-4" />}
             label="Channels"
+          />
+          <PopoverMenuItem
+            onClick={() => {
+              close()
+              onChange("coworks")
+            }}
+            selected={view === "coworks"}
+            icon={<Briefcase className="h-4 w-4" />}
+            label="Coworks"
           />
           <PopoverMenuItem
             onClick={() => {

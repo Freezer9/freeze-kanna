@@ -1133,6 +1133,12 @@ export interface ProjectSummary {
   title: string
   createdAt: number
   updatedAt: number
+  /**
+   * "cowork": a folder Kanna made for one chat, outside the user's project
+   * list. Absent on everything stored before coworks existed, so absent means
+   * an ordinary project.
+   */
+  kind?: "cowork"
 }
 
 export interface SidebarChatRow {
@@ -1282,6 +1288,8 @@ export interface SidebarProjectGroup {
    * it isn't. Pinned projects are listed in the order they were pinned.
    */
   pinnedAt?: number
+  /** "cowork" for a cowork's folder; absent for a project. Projects views leave cowork groups out. */
+  kind?: "cowork"
   /**
    * Basename of the git repo root, absent when the project isn't in a repo.
    * Not always the project's folder name — a project can be a subdirectory of

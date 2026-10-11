@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import path from "node:path"
 import process from "node:process"
 import { StringDecoder } from "node:string_decoder"
@@ -374,7 +375,7 @@ export class TerminalManager {
       modeSequenceTail: "",
     }
 
-    const setsid = process.platform !== "win32" ? "/usr/bin/setsid" : null
+    const setsid = process.platform === "linux" && existsSync("/usr/bin/setsid") ? "/usr/bin/setsid" : null
     const spawnCmd = setsid
       ? [setsid, shell, ...resolveShellArgs(shell)]
       : [shell, ...resolveShellArgs(shell)]

@@ -11,6 +11,7 @@ import type { AnalyticsReporter } from "./analytics"
 import { NoopAnalyticsReporter } from "./analytics"
 import type { AppSettingsManager } from "./app-settings"
 import type { DiscoveredProject } from "./discovery"
+import { createCoworkFolder, deleteCoworkFolder } from "./coworks"
 import { DiffStore } from "./diff-store"
 import { EventStore } from "./event-store"
 import { openExternal } from "./external-open"
@@ -120,6 +121,8 @@ interface CreateWsRouterArgs {
     validate: (value: Pick<LlmProviderSnapshot, "provider" | "apiKey" | "model" | "baseUrl">) => Promise<LlmProviderValidationResult>
   }
   refreshDiscovery: () => Promise<DiscoveredProject[]>
+  /** Where cowork folders are made and may be deleted. Defaults to ~/Coworks; tests point it elsewhere. */
+  coworksRoot?: string
   /** Re-probe which editors and terminals are installed; results reach clients via app-settings. */
   refreshInstalledApps?: () => void
   getDiscoveredProjects: () => DiscoveredProject[]
@@ -248,6 +251,7 @@ export function createWsRouter({
   analytics,
   llmProvider,
   refreshDiscovery,
+  coworksRoot,
   refreshInstalledApps,
   getDiscoveredProjects,
   machineDisplayName,
@@ -1746,6 +1750,26 @@ export function createWsRouter({
         // tools reach them too. Only the ack and the push are done here.
         case "chat.create": {
           await finishChatCommand(ws, id, await chatCommands.create(command.projectId))
+          return
+        }
+        case "cowork.create": {
+          const { dir, title } = await createCoworkFolder(command.title, coworksRoot)
+          const project = await store.openProject(dir, title, "cowork")
+          const outcome = await chatCommands.create(project.id)
+          await finishChatCommand(ws, id, {
+            ...outcome,
+            result: { projectId: project.id, chatId: outcome.result.chatId },
+          })
+          return
+        }
+        case "cowork.delete": {
+          const project = store.getProject(command.projectId)
+          if (!project || project.kind !== "cowork") throw new Error("Cowork not found")
+          // The folder goes first: if it is refused, the cowork stays listed rather than vanishing with its files.
+          if (command.deleteFiles) await deleteCoworkFolder(project.localPath, coworksRoot)
+          await store.removeProject(project.id)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: { projectId: project.id } })
+          await broadcastSnapshots()
           return
         }
         case "chat.fork": {

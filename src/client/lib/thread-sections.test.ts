@@ -884,3 +884,24 @@ describe("pinned sidebar chats", () => {
     expect(sections.buckets.flatMap((bucket) => bucket.threads).map((thread) => thread.chatId)).toContain("chat-1")
   })
 })
+
+describe("cowork threads", () => {
+  test("carry the cowork kind from their group, and project threads carry none", () => {
+    const data = makeSidebarData()
+    data.projectGroups.push({
+      groupKey: "cowork-a",
+      title: "Report",
+      realTitle: "Report",
+      localPath: "/Users/jake/Coworks/report-1a2b3c4d",
+      kind: "cowork",
+      chats: [makeChatRow({ chatId: "cowork-chat", title: "Quarterly report", lastMessageAt: 500 })],
+      previewChats: [],
+      olderChats: [],
+      defaultCollapsed: false,
+    })
+
+    const threads = flattenSidebarThreads(data)
+    expect(threads.find((thread) => thread.chatId === "cowork-chat")?.kind).toBe("cowork")
+    expect(threads.find((thread) => thread.chatId === "chat-1")).not.toHaveProperty("kind")
+  })
+})

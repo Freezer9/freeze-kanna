@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { Loader2, MessageCircle, PencilLine } from "lucide-react"
+import { Briefcase, Loader2, MessageCircle, PencilLine } from "lucide-react"
 import type { SidebarChatRow } from "../../../shared/types"
 import type { SidebarThread } from "../../lib/thread-sections"
 import { cn } from "../../lib/utils"
@@ -166,7 +166,9 @@ export function ThreadRowContent({
   return (
     <>
       {statusDot ?? (showProjectIcon && !showsDraft
-        ? <ProjectIcon name={thread.projectTitle} iconUrl={thread.projectIconUrl} className={thread.archived ? "opacity-50" : undefined} />
+        ? thread.kind === "cowork"
+          ? <Briefcase aria-label="Cowork" className={cn("h-4 w-4 shrink-0", statusDotClass(thread.archived))} />
+          : <ProjectIcon name={thread.projectTitle} iconUrl={thread.projectIconUrl} className={thread.archived ? "opacity-50" : undefined} />
         : HarnessIcon
           ? <HarnessIcon className={iconClass} />
           : <MessageCircle className={iconClass} />)}

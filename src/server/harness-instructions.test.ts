@@ -15,6 +15,17 @@ describe("buildKannaSystemInstructions", () => {
     expect(instructions).toContain(KANNA_CHAT_LINK_INSTRUCTIONS)
   })
 
+  test("adds the cowork rules and folder only for a cowork chat", () => {
+    expect(buildKannaSystemInstructions(AGENT_ID)).not.toContain("# Cowork")
+
+    const instructions = buildKannaSystemInstructions(AGENT_ID, { coworkDir: "/home/kanna/Coworks/report-1a2b3c4d" })
+    expect(instructions).toContain("# Cowork")
+    expect(instructions).toContain("artifacts/")
+    expect(instructions).toContain("memory/")
+    expect(instructions).toContain("/home/kanna/Coworks/report-1a2b3c4d")
+    expect(buildKannaSystemMessage(AGENT_ID, { tools: false, coworkDir: "/x" })).toContain("# Cowork")
+  })
+
   test("explains the chat tools only to a harness that has them", () => {
     expect(buildKannaSystemInstructions(AGENT_ID)).toContain(KANNA_ORCHESTRATION_INSTRUCTIONS)
     expect(buildKannaSystemInstructions(AGENT_ID, { tools: false })).not.toContain("create_chat")

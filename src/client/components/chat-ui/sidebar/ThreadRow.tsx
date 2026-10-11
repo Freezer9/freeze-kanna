@@ -290,7 +290,7 @@ export function ThreadRowMenu({
       onTogglePin={!archived && onToggleChatPin ? () => onToggleChatPin(thread.row) : undefined}
       editorLabel={editorLabel}
       repoUrl={thread.projectLabel.repoUrl}
-      onNewChat={() => onCreateChat(thread.projectId)}
+      onNewChat={thread.kind === "cowork" ? undefined : () => onCreateChat(thread.projectId)}
       onRestore={archived ? () => onRestoreChat(thread.row.chatId) : undefined}
       onRename={() => onRenameChat(thread.row)}
       onShare={() => onShareChat(thread.row.chatId)}

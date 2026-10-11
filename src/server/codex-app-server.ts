@@ -199,6 +199,8 @@ export interface StartCodexTurnArgs {
    */
   skills?: { name: string; path: string }[]
   planMode: boolean
+  /** The folder of a cowork chat; absent for a project chat. */
+  coworkDir?: string
   onToolRequest: (request: HarnessToolRequest) => Promise<unknown>
   onApprovalRequest?: PendingTurn["onApprovalRequest"]
 }
@@ -1110,7 +1112,7 @@ export class CodexAppServerManager {
             // Codex's instruction channel is per-turn, not per-session: this is
             // re-sent every turn by design. It appends to the built-in
             // developer message rather than replacing it.
-            developer_instructions: buildKannaSystemInstructions(buildKannaAgentId("codex", args.model)),
+            developer_instructions: buildKannaSystemInstructions(buildKannaAgentId("codex", args.model), { coworkDir: args.coworkDir }),
           },
         },
       } satisfies TurnStartParams)

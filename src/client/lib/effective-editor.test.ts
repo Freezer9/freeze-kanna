@@ -31,12 +31,13 @@ describe("resolveEffectiveEditorPreset", () => {
 
   test("never picks the custom template on its own", () => {
     // Its command is whatever the user typed; inheriting it silently would
-    // run something they never chose here.
+    // run something they never chose here. VS Code always counts as installed
+    // (it opens in the browser), so it is the one that gets picked instead.
     expect(resolveEffectiveEditorPreset({
       preferred: "windsurf",
       remembered: null,
       installedEditors: ["custom"],
-    })).toBe("windsurf")
+    })).toBe("vscode")
   })
 
   test("keeps the custom template when it is the preference", () => {

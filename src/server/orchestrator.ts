@@ -545,7 +545,8 @@ export class ChatOrchestrator {
       now: iso(this.now()),
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       chat: { ...this.summarize(chat), projectPath: project?.localPath },
-      projects: this.store.listProjects().map((entry) => ({
+      // Coworks are one chat's own folder, not somewhere to start other chats.
+      projects: this.store.listProjects().filter((entry) => entry.kind !== "cowork").map((entry) => ({
         projectId: entry.id,
         title: entry.sidebarTitle ?? entry.title,
         path: entry.localPath,

@@ -57,6 +57,7 @@ import { DEFAULT_TRANSCRIPT_WINDOW_ASSISTANT_MESSAGES, trimTranscriptWindow } fr
 import { CLOUD_WS_ENDPOINT_PATH, type CloudWsEndpointResponse } from "../../shared/cloud-api"
 import { KannaSocket, type SocketStatus } from "./socket"
 import { SIDEBAR_COLLAPSED_STORAGE_KEY } from "../lib/storageKeys"
+import { coworkOfOnlyChat, isCoworkProject } from "../lib/cowork-groups"
 import { useAppSettingsSync } from "./useAppSettingsSync"
 import { useBackgroundChatSubscriptions } from "./useBackgroundChatSubscriptions"
 import { useChatCommands } from "./useChatCommands"
@@ -216,6 +217,7 @@ export interface KannaState {
   collapseSidebar: () => void
   expandSidebar: () => void
   handleCreateChat: (projectId: string) => Promise<void>
+  handleCreateCowork: () => Promise<void>
   handleForkChat: (chat: SidebarChatRow) => Promise<void>
   handleOpenLocalProject: (localPath: string) => Promise<void>
   handleCreateProject: (project: ProjectRequest) => Promise<void>
@@ -878,6 +880,22 @@ export function useKannaState(activeChatId: string | null): KannaState {
     await startChatFromIntent({ kind: "project_id", projectId })
   }, [startChatFromIntent])
 
+  const handleCreateCowork = useCallback(async () => {
+    try {
+      const chatPreferences = useChatPreferencesStore.getState()
+      const sourceComposerState = activeChatId
+        ? chatPreferences.getComposerState(activeChatId)
+        : chatPreferences.getComposerState(NEW_CHAT_COMPOSER_ID)
+      const result = await socket.command<{ projectId: string; chatId: string }>({ type: "cowork.create" })
+      chatPreferences.initializeComposerForChat(result.chatId, { sourceState: sourceComposerState })
+      setPendingChatId(result.chatId)
+      navigate(`/chat/${result.chatId}`)
+      setCommandError(null)
+    } catch (error) {
+      setCommandError(error instanceof Error ? error.message : String(error))
+    }
+  }, [activeChatId, navigate, socket])
+
   const handleForkChat = useCallback(async (chat: SidebarChatRow) => {
     try {
       const result = await socket.command<{ chatId: string }>({
@@ -950,6 +968,27 @@ export function useKannaState(activeChatId: string | null): KannaState {
   })
 
   const handleDeleteChat = useCallback(async (chat: SidebarChatRow) => {
+    // A cowork is its chat's own folder, so deleting its only chat deletes the cowork.
+    const cowork = coworkOfOnlyChat(getSidebarProjectGroups(), chat.chatId)
+    if (cowork) {
+      const result = await dialog.confirmWithCheckbox({
+        title: "Delete Cowork",
+        description: `Delete "${cowork.title}"? It leaves your list. Its files stay in ${cowork.localPath}.`,
+        checkboxLabel: "Also delete its files from disk",
+        confirmLabel: "Delete",
+        confirmVariant: "destructive",
+      })
+      if (!result.confirmed) return
+      try {
+        await socket.command({ type: "cowork.delete", projectId: cowork.projectId, deleteFiles: result.checked })
+        if (chat.chatId === activeChatId) navigate("/")
+        setCommandError(null)
+      } catch (error) {
+        setCommandError(error instanceof Error ? error.message : String(error))
+      }
+      return
+    }
+
     const confirmed = await dialog.confirm({
       title: "Delete Chat",
       description: `Delete "${chat.title}"? This cannot be undone.`,
@@ -1108,7 +1147,8 @@ export function useKannaState(activeChatId: string | null): KannaState {
   // iOS app. Picking another project is the empty chat's path button.
   const handleCompose = useCallback(() => {
     const intent = resolveComposeIntent({
-      selectedProjectId: activeProjectId,
+      // From a cowork, New Chat starts in a project: the cowork's folder is not one.
+      selectedProjectId: isCoworkProject(getSidebarProjectGroups(), activeProjectId) ? null : activeProjectId,
       sidebarProjectId: getMostRecentlyActiveProjectId(getSidebarProjectGroups()),
       fallbackLocalProjectPath,
     })
@@ -1177,6 +1217,7 @@ export function useKannaState(activeChatId: string | null): KannaState {
     collapseSidebar,
     expandSidebar,
     handleCreateChat,
+    handleCreateCowork,
     handleForkChat,
     handleOpenLocalProject,
     handleCreateProject,

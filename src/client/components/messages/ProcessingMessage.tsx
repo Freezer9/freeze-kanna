@@ -15,10 +15,14 @@ const STATUS_LABELS: Record<string, string> = {
 
 interface ProcessingMessageProps {
   status?: string
+  /** The only work left is a shell or monitor, which may never end (a dev server). */
+  waitingOnProcess?: boolean
 }
 
-export function ProcessingMessage({ status }: ProcessingMessageProps) {
-  const label = (status ? STATUS_LABELS[status] : undefined) || "Processing..."
+export function ProcessingMessage({ status, waitingOnProcess }: ProcessingMessageProps) {
+  const label = status === "waiting_on_subagent" && waitingOnProcess
+    ? "Waiting on a background process..."
+    : (status ? STATUS_LABELS[status] : undefined) || "Processing..."
   const isFailed = status === "failed"
 
   return (

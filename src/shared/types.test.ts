@@ -45,7 +45,7 @@ describe("shared model normalization", () => {
     // "claude-opus-4-8"; they fold into the family alias on normalization.
     expect(normalizeClaudeModelId("claude-opus-4-8")).toBe("opus")
     expect(normalizeClaudeModelId("claude-opus-4-8[1m]")).toBe("opus")
-    expect(normalizeClaudeModelId("claude-sonnet-4-6")).toBe("sonnet")
+    expect(normalizeClaudeModelId("claude-sonnet-4-5")).toBe("sonnet")
     expect(normalizeClaudeModelId("claude-haiku-4-5-20251001")).toBe("haiku")
     expect(normalizeClaudeModelId("claude-fable-5")).toBe("fable")
     // The static catalog is only a cold-start picker (the real list is
@@ -54,6 +54,12 @@ describe("shared model normalization", () => {
     expect(normalizeClaudeModelId("claude-mystery-9")).toBe("claude-mystery-9")
     expect(normalizeClaudeModelId("")).toBe("opus")
     expect(normalizeClaudeModelId(undefined)).toBe("opus")
+  })
+
+  test("an exact catalog id wins over folding into the family alias", () => {
+    // The Antigravity proxy lists "claude-sonnet-4-6" as its own entry, so it
+    // is kept as that model rather than becoming "sonnet".
+    expect(normalizeClaudeModelId("claude-sonnet-4-6")).toBe("claude-sonnet-4-6")
   })
 
   test("passes Cursor model ids through and folds -fast back into the base id", () => {

@@ -350,6 +350,7 @@ function KannaLayout() {
       onExpand={state.expandSidebar}
       onCreateChat={handleSidebarCreateChat}
       onCompose={state.handleCompose}
+      onCreateCowork={state.handleCreateCowork}
       onForkChat={handleSidebarForkChat}
       currentProjectId={state.activeProjectId}
       keybindings={state.keybindings}

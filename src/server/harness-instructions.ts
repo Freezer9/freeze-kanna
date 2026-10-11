@@ -1,5 +1,6 @@
 import { KANNA_CHAT_LINK_INSTRUCTIONS } from "../shared/chat-links"
 import { buildKannaAttributionInstructions } from "./attribution"
+import { buildCoworkRules } from "./coworks"
 import { KANNA_VISUALIZATION_SKILL_INSTRUCTIONS } from "./visualization-instructions"
 
 /**
@@ -45,17 +46,22 @@ export const KANNA_VISUALIZATION_INSTRUCTIONS = [
  * belong on the user-text path. See attribution.ts for the per-provider hooks.
  *
  * `tools: false` is for a harness that is not handed the Kanna tools, which
- * must not be told to call them.
+ * must not be told to call them. `coworkDir` is the folder of a cowork chat;
+ * it adds the cowork rules (see coworks.ts), which every provider gets here
+ * because only Claude reads CLAUDE.md by itself.
  */
-export function buildKannaSystemInstructions(agentId: string, options?: { tools?: boolean }): string {
+export type KannaSystemInstructionOptions = { tools?: boolean; coworkDir?: string }
+
+export function buildKannaSystemInstructions(agentId: string, options?: KannaSystemInstructionOptions): string {
   return [
     buildKannaAttributionInstructions(agentId),
     KANNA_CHAT_LINK_INSTRUCTIONS,
     ...(options?.tools === false ? [] : [KANNA_ORCHESTRATION_INSTRUCTIONS, KANNA_VISUALIZATION_INSTRUCTIONS]),
+    ...(options?.coworkDir ? [`${buildCoworkRules().trim()}\n\nThis folder is \`${options.coworkDir}\`.`] : []),
   ].join("\n\n")
 }
 
 /** Wrapped for the providers that have no system-prompt append hook (cursor, grok). */
-export function buildKannaSystemMessage(agentId: string, options?: { tools?: boolean }): string {
+export function buildKannaSystemMessage(agentId: string, options?: KannaSystemInstructionOptions): string {
   return `<system-message>${buildKannaSystemInstructions(agentId, options)}</system-message>`
 }

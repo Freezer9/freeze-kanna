@@ -87,11 +87,13 @@ export function applyClaudeSdkModels(models: readonly ClaudeSdkModelInfo[]) {
   if (familyGroups.size === 0) return false
 
   // Known families keep the static catalog's order; new ones append in SDK order.
-  // Static models with no SDK counterpart (e.g. Antigravity) are preserved at the end.
+  // Proxy models (Antigravity) have no SDK row and are kept at the end. A
+  // family alias the SDK did not return ("fable", "opus") is dropped: the
+  // account does not have that model.
   const orderedFamilies = [
     ...staticModels.map((option) => option.id).filter((id) => familyGroups.has(id)),
     ...[...familyGroups.keys()].filter((family) => !staticModels.some((option) => option.id === family)),
-    ...staticModels.map((option) => option.id).filter((id) => !familyGroups.has(id)),
+    ...staticModels.map((option) => option.id).filter((id) => !familyGroups.has(id) && modelIdFamily(id) !== id),
   ]
 
   const nextModels: ProviderModelOption[] = orderedFamilies.map((family) => {

@@ -270,6 +270,8 @@ export interface StartPiTurnArgs {
   forkSession: boolean
   /** Model Registry connection (or env fallback). Null surfaces an error turn. */
   connection: PiConnection | null
+  /** The folder of a cowork chat; absent for a project chat. */
+  coworkDir?: string
 }
 
 interface PiChatSession {
@@ -447,7 +449,7 @@ export class PiAgentManager {
       settingsManager,
       noExtensions: true,
       noThemes: true,
-      appendSystemPrompt: [buildKannaSystemInstructions(buildKannaAgentId("pi", args.model))],
+      appendSystemPrompt: [buildKannaSystemInstructions(buildKannaAgentId("pi", args.model), { coworkDir: args.coworkDir })],
     })
     await resourceLoader.reload()
 

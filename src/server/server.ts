@@ -2,6 +2,8 @@ import { homedir } from "node:os"
 import { PerformanceLog } from "./performance-log"
 import path from "node:path"
 import { stat } from "node:fs/promises"
+import { CoworkZipTooLargeError, listCoworkArtifacts, zipCoworkArtifacts } from "./cowork-artifacts"
+import { isInsideRoot } from "./coworks"
 import { APP_NAME, getDataDir, getRuntimeProfile, LOG_PREFIX } from "../shared/branding"
 import type { ChatAttachment } from "../shared/types"
 import type { ShareMode } from "../shared/share"
@@ -737,6 +739,11 @@ export async function startKannaServer(options: StartKannaServerOptions = {}) {
             return withOriginAgentCluster(projectFileContentResponse)
           }
 
+          const coworkArtifactsResponse = await handleCoworkArtifacts(req, url, store)
+          if (coworkArtifactsResponse) {
+            return withOriginAgentCluster(coworkArtifactsResponse)
+          }
+
           const chatWindowResponse = await handleChatWindow(req, url, { store, agent, appSettings })
           if (chatWindowResponse) {
             return withOriginAgentCluster(chatWindowResponse)
@@ -1125,11 +1132,67 @@ async function handleProjectFileContent(req: Request, url: URL, store: EventStor
     return Response.json({ error: "File not found" }, { status: 404 })
   }
 
+  // The check above is by name only. A cowork is a folder the agent writes in
+  // freely, so a symlink there must not lead the viewer outside it.
+  if (project.kind === "cowork" && !(await isInsideRoot(filePath, project.localPath))) {
+    return Response.json({ error: "Invalid project file path" }, { status: 400 })
+  }
+
   return new Response(file, {
     headers: {
       "Content-Type": inferProjectFileContentType(relativePath, file.type),
     },
   })
+}
+
+/**
+ * GET /api/coworks/:id/artifacts?dir=<folder> lists one folder level of a
+ * cowork's artifacts/; GET .../artifacts.zip?dir=<folder> downloads a folder
+ * (the top when `dir` is empty) as a zip.
+ */
+async function handleCoworkArtifacts(req: Request, url: URL, store: EventStore) {
+  const match = url.pathname.match(/^\/api\/coworks\/([^/]+)\/artifacts(\.zip)?$/)
+  if (!match) {
+    return null
+  }
+
+  if (req.method !== "GET") {
+    return new Response(null, {
+      status: 405,
+      headers: {
+        Allow: "GET",
+      },
+    })
+  }
+
+  const project = store.getProject(match[1])
+  if (!project || project.kind !== "cowork") {
+    return Response.json({ error: "Cowork not found" }, { status: 404 })
+  }
+
+  const dir = url.searchParams.get("dir") ?? ""
+
+  if (match[2]) {
+    try {
+      const zip = await zipCoworkArtifacts(project.localPath, dir)
+      if (!zip) return Response.json({ error: "Folder not found" }, { status: 404 })
+      const asciiName = zip.filename.replace(/[^\w.-]+/g, "_")
+      return new Response(zip.data, {
+        headers: {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(zip.filename)}`,
+          "Cache-Control": "no-store",
+        },
+      })
+    } catch (error) {
+      if (error instanceof CoworkZipTooLargeError) return Response.json({ error: error.message }, { status: 413 })
+      throw error
+    }
+  }
+
+  const listing = await listCoworkArtifacts(project.localPath, dir)
+  if (!listing) return Response.json({ error: "Folder not found" }, { status: 404 })
+  return Response.json(listing, { headers: { "Cache-Control": "no-store" } })
 }
 
 async function handleProjectUploadDelete(req: Request, url: URL, store: EventStore) {

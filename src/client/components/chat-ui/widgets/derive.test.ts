@@ -7,6 +7,7 @@ import {
   deriveSubagentToolIds,
   formatTokens,
   latestWorkflows,
+  onlyProcessesRunning,
   orderTaskLog,
   summarizeWorkflow,
   workflowAgentElapsed,
@@ -188,6 +189,18 @@ describe("task log", () => {
       task("inner", 6, { workflowId: "w" }),
     ]
     expect(orderTaskLog(tasks).map((entry) => entry.id)).toEqual(["monitor", "new", "old"])
+  })
+
+  test("a chat waits on a process only when nothing but shells and monitors are running", () => {
+    const running = (id: string, type: string) => task(id, 1, { type, status: "running" })
+    expect(onlyProcessesRunning([running("dev", "shell")])).toBe(true)
+    expect(onlyProcessesRunning([running("dev", "shell"), running("watch", "monitor")])).toBe(true)
+    expect(onlyProcessesRunning([running("dev", "shell"), running("a", "subagent")])).toBe(false)
+    expect(onlyProcessesRunning([running("w", "workflow")])).toBe(false)
+    // Ended tasks do not count either way.
+    expect(onlyProcessesRunning([task("done", 1, { type: "subagent" }), running("dev", "shell")])).toBe(true)
+    expect(onlyProcessesRunning([task("done", 1, { type: "shell" })])).toBe(false)
+    expect(onlyProcessesRunning([])).toBe(false)
   })
 
   test("the Workflow card shows the runs going, else the latest run", () => {

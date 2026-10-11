@@ -37,17 +37,17 @@ describe("classifyBrowserInput", () => {
 describe("resolveCloneDestination", () => {
   const repo = parseRepoRef("jakemor/kanna")!
 
-  test("clones to a repo-named folder inside the new-projects directory", () => {
-    expect(resolveCloneDestination("~/Kanna", repo)).toEqual({
-      localPath: "~/Kanna/kanna",
-      fallbackPath: "~/Kanna/jakemor-kanna",
+  test("clones to an owner/repo folder inside the new-projects directory", () => {
+    expect(resolveCloneDestination("~/Projects", repo)).toEqual({
+      localPath: "~/Projects/jakemor/kanna",
+      fallbackPath: "~/Projects/jakemor/jakemor-kanna",
       title: "kanna",
     })
   })
 
-  test("falls back to owner-repo when the repo name is taken", () => {
+  test("falls back to owner-repo inside the owner folder when the repo name is taken", () => {
     const dest = resolveCloneDestination("/home/jake/Projects", repo)
-    expect(dest.fallbackPath).toBe("/home/jake/Projects/jakemor-kanna")
+    expect(dest.fallbackPath).toBe("/home/jake/Projects/jakemor/jakemor-kanna")
   })
 })
 
@@ -157,11 +157,11 @@ describe("isValidNewProjectName", () => {
     expect(isValidNewProjectName("  my app  ")).toBe(true)
   })
 
-  test("rejects empty and separator-containing names", () => {
+  test("rejects empty and backslash-containing names, and allows a nested a/b", () => {
     expect(isValidNewProjectName("")).toBe(false)
     expect(isValidNewProjectName("   ")).toBe(false)
-    expect(isValidNewProjectName("a/b")).toBe(false)
     expect(isValidNewProjectName("a\\b")).toBe(false)
+    expect(isValidNewProjectName("a/b")).toBe(true)
   })
 })
 

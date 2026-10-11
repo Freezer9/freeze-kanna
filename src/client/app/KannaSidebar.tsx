@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties } from "react"
-import { ArrowLeft, ArrowRight, ChevronLeft, Flower, House, Loader2, PanelLeft, Search, Plus, Settings, Settings2, SquarePen, Smartphone, Server } from "lucide-react"
+import { ArrowLeft, ArrowRight, Briefcase, ChevronLeft, Flower, House, Loader2, PanelLeft, Search, Plus, Settings, Settings2, SquarePen, Smartphone, Server } from "lucide-react"
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { OPEN_LAYER_SELECTOR, useEdgePeek } from "./useEdgePeek"
 import { APP_NAME } from "../../shared/branding"
@@ -57,6 +57,7 @@ import { formatActionShortcut } from "../lib/keybindings"
 import { SIDEBAR_MAX_WIDTH_PX } from "../lib/sidebarWidth"
 import { useStableSidebarThreads } from "./useStableSidebarThreads"
 import { listedThreads } from "../lib/thread-sections"
+import { onlyCoworks, withoutCoworks } from "../lib/cowork-groups"
 import { OPEN_COMMAND_PALETTE_EVENT, openCommandPalette } from "../components/command-palette/CommandPalette"
 
 export const DEFAULT_SIDEBAR_WIDTH = 275
@@ -91,6 +92,8 @@ interface KannaSidebarProps {
   onCreateChat: (projectId: string) => void
   /** The New Chat row: a chat in the current project, no picker. */
   onCompose: () => void
+  /** Makes a cowork (its own folder and first chat) and opens it. */
+  onCreateCowork: () => void
   onForkChat: (chat: SidebarChatRow) => void
   currentProjectId: string | null
   keybindings: KeybindingsSnapshot | null
@@ -334,6 +337,7 @@ function KannaSidebarImpl({
   onExpand,
   onCreateChat,
   onCompose,
+  onCreateCowork,
   onForkChat,
   currentProjectId,
   keybindings,
@@ -360,7 +364,12 @@ function KannaSidebarImpl({
   // The one place that wants the whole snapshot. Selected here rather than
   // passed down so a sidebar push re-renders this component and nothing above
   // it — the chat page and the transcript are untouched by it.
-  const allProjectsData = useSidebarData()
+  const fullSidebarData = useSidebarData()
+  // Coworks are chats with a folder of their own, not projects: the project
+  // views, focus mode and the number-jump indices only ever see the projects,
+  // and the Coworks view only the coworks.
+  const allProjectsData = useMemo(() => withoutCoworks(fullSidebarData), [fullSidebarData])
+  const coworkData = useMemo(() => onlyCoworks(fullSidebarData), [fullSidebarData])
   const focusModeEnabled = useFocusModeEnabled()
   // Focus mode narrows the sidebar to one project. Resolved and applied once,
   // here, so the Chats view, the Projects view and the number-jump indices all
@@ -482,9 +491,16 @@ function KannaSidebarImpl({
   // hand their rows the same identity-stable thread objects.
   const everyThread = useStableSidebarThreads(data)
   const threads = useMemo(() => listedThreads(everyThread), [everyThread])
+  const everyCoworkThread = useStableSidebarThreads(coworkData)
+  const coworkThreads = useMemo(() => listedThreads(everyCoworkThread), [everyCoworkThread])
+  // Every chat there is: what the hover card and the Archived view look chats up in.
+  const allThreads = useMemo(
+    () => (coworkThreads.length > 0 ? [...threads, ...coworkThreads] : threads),
+    [coworkThreads, threads]
+  )
   const threadByChatId = useMemo(
-    () => new Map(threads.map((thread) => [thread.chatId, thread])),
-    [threads]
+    () => new Map(allThreads.map((thread) => [thread.chatId, thread])),
+    [allThreads]
   )
 
   const activeVisibleCount = visibleChats.length
@@ -1211,6 +1227,16 @@ function KannaSidebarImpl({
                 {newSidebarEnabled ? (
                   <button
                     type="button"
+                    onClick={onCreateCowork}
+                    className="flex w-full items-center gap-2 rounded-lg border border-border/0 px-2 py-1.5 max-md:py-2 text-sm max-md:text-base text-muted-foreground transition-colors hover:border-border hover:bg-muted"
+                  >
+                    <Briefcase className="h-4 w-4 shrink-0" />
+                    <span>New Cowork</span>
+                  </button>
+                ) : null}
+                {newSidebarEnabled ? (
+                  <button
+                    type="button"
                     onClick={toggleServicePanel}
                     className={cn(
                       "flex w-full items-center gap-2 rounded-lg border border-border/0 px-2 py-1.5 max-md:py-2 text-sm max-md:text-base text-muted-foreground transition-colors hover:border-border hover:bg-muted",
@@ -1265,7 +1291,7 @@ function KannaSidebarImpl({
                 above a list of the conversations you archived, and the view
                 states its own emptiness anyway. Nor in the channel list, which
                 shows projects whether or not they have conversations. */}
-            {!isConnecting && sidebarView !== "archived" && !(sidebarView === "channels" && !focusedProjectGroup) && (
+            {!isConnecting && sidebarView !== "archived" && sidebarView !== "coworks" && !(sidebarView === "channels" && !focusedProjectGroup) && (
               (!hasVisibleChats && data.projectGroups.length === 0)
               // A focused project with no chats: say so, rather than leave the
               // list blank under a pill naming the project.
@@ -1280,7 +1306,7 @@ function KannaSidebarImpl({
                 // A channel's chats remember their sections per channel.
                 expandScope={sidebarView === "channels" && focusedProjectGroup ? `channel:${focusedProjectGroup.groupKey}` : undefined}
                 showProjectIcons={projectIconsInChats && sidebarView === "recents"}
-                threads={threads}
+                threads={focusedProjectGroup ? threads : allThreads}
                 activeChatId={activeChatId}
                 editorLabel={editorLabel}
                 nowMs={nowMs}
@@ -1299,9 +1325,36 @@ function KannaSidebarImpl({
               />
             ) : null}
 
+            {newSidebarEnabled && sidebarView === "coworks" ? (
+              coworkThreads.length === 0 ? (
+                isConnecting ? null : <p className="text-sm text-slate-400 p-2 mt-6 text-center">No coworks yet</p>
+              ) : (
+                <ThreadSections
+                  expandScope="coworks"
+                  showProjectIcons={false}
+                  threads={coworkThreads}
+                  activeChatId={activeChatId}
+                  editorLabel={editorLabel}
+                  nowMs={nowMs}
+                  onSelectChat={selectChat}
+                  onOpenArchivedChat={onOpenArchivedChat}
+                  onRestoreChat={handleRestoreChat}
+                  onCreateChat={onCreateChat}
+                  onRenameChat={onRenameChat}
+                  onShareChat={onShareChat}
+                  onForkChat={onForkChat}
+                  onToggleChatPin={onToggleChatPin}
+                  onArchiveChat={onArchiveChat}
+                  onDeleteChat={onDeleteChat}
+                  onCopyPath={onCopyPath}
+                  onOpenExternalPath={onOpenExternalPath}
+                />
+              )
+            ) : null}
+
             {newSidebarEnabled && sidebarView === "archived" ? (
               <ArchivedSection
-                threads={threads}
+                threads={allThreads}
                 activeChatId={activeChatId}
                 editorLabel={editorLabel}
                 nowMs={nowMs}
@@ -1370,7 +1423,7 @@ function KannaSidebarImpl({
             layout, so it sits here rather than inside the scrolling list. */}
         <SidebarChatHoverCard
           containerRef={scrollContainerRef}
-          threads={threads}
+          threads={allThreads}
           onSelectChat={selectChat}
           onSelectMessage={selectChatMessage}
           onOpenArchivedChat={onOpenArchivedChat}

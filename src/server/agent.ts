@@ -61,6 +61,8 @@ import {
   buildKannaAgentCorrection,
   buildKannaAgentId,
 } from "./attribution"
+import path from "node:path"
+import { COWORK_MEMORY_DIR } from "./coworks"
 import { buildKannaSystemInstructions, buildKannaSystemMessage } from "./harness-instructions"
 import {
   applyClaudeSdkModels,
@@ -276,6 +278,8 @@ interface AgentCoordinatorArgs {
     autoPlan: boolean
     sessionToken: string | null
     forkSession: boolean
+    /** The folder of a cowork chat; absent for a project chat. */
+    coworkDir?: string
     customTools?: KannaToolHost
     onToolRequest: (request: HarnessToolRequest) => Promise<unknown>
     onRateLimitEvent?: (info: ClaudeRateLimitInfoRaw) => void
@@ -890,6 +894,8 @@ async function startClaudeSession(args: {
   autoPlan: boolean
   sessionToken: string | null
   forkSession: boolean
+  /** The folder of a cowork chat; absent for a project chat. */
+  coworkDir?: string
   customTools?: KannaToolHost
   onToolRequest: (request: HarnessToolRequest) => Promise<unknown>
   onRateLimitEvent?: (info: ClaudeRateLimitInfoRaw) => void
@@ -987,13 +993,20 @@ async function startClaudeSession(args: {
       systemPrompt: {
         type: "preset",
         preset: "claude_code",
-        append: buildKannaSystemInstructions(buildKannaAgentId("claude", args.model)),
+        append: buildKannaSystemInstructions(buildKannaAgentId("claude", args.model), { coworkDir: args.coworkDir }),
       },
       // fastMode must go through the flag-settings layer: the CLI only allows
       // fast mode in Agent SDK sessions when flagSettings.fastMode is true,
       // and an explicit false keeps a user-level settings.json from silently
       // enabling it while the UI shows "Standard".
-      settings: { enableWorkflows: true, fastMode: args.serviceTier === "fast" },
+      // A cowork keeps its memory in its own folder, next to its artifacts.
+      settings: {
+        enableWorkflows: true,
+        fastMode: args.serviceTier === "fast",
+        ...(args.coworkDir
+          ? { autoMemoryEnabled: true, autoMemoryDirectory: path.join(args.coworkDir, COWORK_MEMORY_DIR) }
+          : {}),
+      },
       pathToClaudeCodeExecutable: claudeExecutable.path,
       env: (() => { const { CLAUDECODE: _, ...env } = process.env; return env })(),
     },
@@ -2087,11 +2100,14 @@ export class AgentCoordinator {
       wireContent = buildHandoffMessageContent(contextBlock.text, wireContent)
     }
 
+    const coworkDir = project.kind === "cowork" ? project.localPath : undefined
+
     let turn: HarnessTurn
     if (args.provider === "claude") {
       turn = await this.startClaudeTurn({
         chatId: args.chatId,
         localPath: project.localPath,
+        coworkDir,
         model: args.model,
         effort: args.effort,
         serviceTier: args.serviceTier,
@@ -2111,7 +2127,7 @@ export class AgentCoordinator {
       // so Kanna's session instructions ride the user-text path instead.
       cursorContent = appendSystemMessageBlock(
         cursorContent,
-        buildKannaSystemMessage(buildKannaAgentId("cursor", args.model))
+        buildKannaSystemMessage(buildKannaAgentId("cursor", args.model), { coworkDir })
       )
       // Cursor cannot fork (see canForkChat), so a turn always resumes its own session.
       turn = await this.cursorManager.startTurn({
@@ -2127,7 +2143,7 @@ export class AgentCoordinator {
       grokContent = appendSystemMessageBlock(
         grokContent,
         // Grok is not handed the Kanna tools, so it is not told about them.
-        buildKannaSystemMessage(buildKannaAgentId("grok", args.model), { tools: false }),
+        buildKannaSystemMessage(buildKannaAgentId("grok", args.model), { tools: false, coworkDir }),
       )
       turn = await this.grokManager.startTurn({
         cwd: project.localPath,
@@ -2153,6 +2169,7 @@ export class AgentCoordinator {
         sessionToken: chat.pendingForkSessionToken ?? chat.sessionToken,
         forkSession: Boolean(chat.pendingForkSessionToken),
         connection,
+        coworkDir,
       })
     } else {
       const started = await this.codexManager.startSession({
@@ -2177,6 +2194,7 @@ export class AgentCoordinator {
         effort: args.effort as CodexReasoningEffort | undefined,
         serviceTier: args.serviceTier,
         planMode: args.planMode,
+        coworkDir,
         onToolRequest,
       })
     }
@@ -2267,6 +2285,7 @@ export class AgentCoordinator {
     autoPlan: boolean
     sessionToken: string | null
     forkSession: boolean
+    coworkDir?: string
     customTools?: KannaToolHost
     onToolRequest: (request: HarnessToolRequest) => Promise<unknown>
   }): Promise<HarnessTurn> {
@@ -2297,6 +2316,7 @@ export class AgentCoordinator {
         autoPlan: args.autoPlan,
         sessionToken: args.sessionToken,
         forkSession: args.forkSession,
+        coworkDir: args.coworkDir,
         onToolRequest: args.onToolRequest,
         customTools: args.customTools,
         onRateLimitEvent: (info) => this.onClaudeRateLimit?.(info),

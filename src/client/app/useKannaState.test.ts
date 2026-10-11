@@ -150,6 +150,17 @@ describe("getMostRecentlyActiveProjectId", () => {
     expect(getMostRecentlyActiveProjectId([empty])).toBe("project-1")
     expect(getMostRecentlyActiveProjectId([])).toBeNull()
   })
+
+  test("never picks a cowork, however recent", () => {
+    const sidebarData = createSidebarData()
+    const project1 = sidebarData.projectGroups[0]!
+    const project2 = sidebarData.projectGroups[1]!
+    const newestChat = { ...project1.chats[0]!, chatId: "cowork-chat", lastMessageAt: Number.MAX_SAFE_INTEGER }
+    const cowork = { ...project1, groupKey: "cowork", kind: "cowork" as const, chats: [newestChat] }
+
+    expect(getMostRecentlyActiveProjectId([cowork, project1, project2])).toBe("project-1")
+    expect(getMostRecentlyActiveProjectId([cowork])).toBeNull()
+  })
 })
 
 describe("applySidebarProjectOrder", () => {

@@ -12,7 +12,7 @@ bun run build
 
 echo "==> rsync dist + package.json to VPS"
 rsync -az --delete --rsync-path="sudo rsync" "$DIST_SRC/" "$VPS:$KANNA_HOME/dist/"
-rsync -az --rsync-path="sudo rsync" package.json assets/ "$VPS:$KANNA_HOME/"
+rsync -az --rsync-path="sudo rsync" package.json bun.lock assets/ "$VPS:$KANNA_HOME/"
 
 echo "==> install production dependencies on VPS"
 ssh "$VPS" "sudo bash -c 'cd $KANNA_HOME && /usr/local/bin/bun install --production' 2>&1"

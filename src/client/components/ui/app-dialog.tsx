@@ -18,6 +18,8 @@ interface ConfirmDialogOptions {
   confirmLabel?: string
   cancelLabel?: string
   confirmVariant?: "default" | "destructive" | "secondary"
+  /** An unticked checkbox under the description; `confirmWithCheckbox` returns whether it was ticked. */
+  checkboxLabel?: string
 }
 
 interface PromptDialogOptions {
@@ -40,6 +42,9 @@ interface AlertDialogOptions {
 
 interface AppDialogContextValue {
   confirm: (options: ConfirmDialogOptions) => Promise<boolean>
+  confirmWithCheckbox: (
+    options: ConfirmDialogOptions & { checkboxLabel: string }
+  ) => Promise<{ confirmed: boolean; checked: boolean }>
   prompt: (options: PromptDialogOptions) => Promise<string | null>
   alert: (options: AlertDialogOptions) => Promise<void>
 }
@@ -48,7 +53,7 @@ type DialogState =
   | {
       kind: "confirm"
       options: ConfirmDialogOptions
-      resolve: (value: boolean) => void
+      resolve: (value: boolean, checked: boolean) => void
     }
   | {
       kind: "prompt"
@@ -66,6 +71,7 @@ const AppDialogContext = createContext<AppDialogContextValue | null>(null)
 export function AppDialogProvider({ children }: { children: ReactNode }) {
   const [dialogState, setDialogState] = useState<DialogState | null>(null)
   const [inputValue, setInputValue] = useState("")
+  const [checked, setChecked] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -80,12 +86,13 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
   const closeDialog = useCallback(() => {
     setDialogState(null)
     setInputValue("")
+    setChecked(false)
   }, [])
 
   const resolveCancel = useCallback(() => {
     if (!dialogState) return
     if (dialogState.kind === "confirm") {
-      dialogState.resolve(false)
+      dialogState.resolve(false, false)
     } else if (dialogState.kind === "prompt") {
       dialogState.resolve(null)
     } else {
@@ -97,7 +104,7 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
   const resolveConfirm = useCallback(() => {
     if (!dialogState) return
     if (dialogState.kind === "confirm") {
-      dialogState.resolve(true)
+      dialogState.resolve(true, checked)
     } else if (dialogState.kind === "prompt") {
       const trimmed = inputValue.trim()
       dialogState.resolve(trimmed || (dialogState.options.allowEmpty ? "" : null))
@@ -105,11 +112,17 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
       dialogState.resolve()
     }
     closeDialog()
-  }, [closeDialog, dialogState, inputValue])
+  }, [checked, closeDialog, dialogState, inputValue])
 
   const confirm = useCallback((options: ConfirmDialogOptions) => {
     return new Promise<boolean>((resolve) => {
       setDialogState({ kind: "confirm", options, resolve })
+    })
+  }, [])
+
+  const confirmWithCheckbox = useCallback((options: ConfirmDialogOptions & { checkboxLabel: string }) => {
+    return new Promise<{ confirmed: boolean; checked: boolean }>((resolve) => {
+      setDialogState({ kind: "confirm", options, resolve: (confirmed, ticked) => resolve({ confirmed, checked: ticked }) })
     })
   }, [])
 
@@ -125,7 +138,10 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  const value = useMemo<AppDialogContextValue>(() => ({ confirm, prompt, alert }), [alert, confirm, prompt])
+  const value = useMemo<AppDialogContextValue>(
+    () => ({ confirm, confirmWithCheckbox, prompt, alert }),
+    [alert, confirm, confirmWithCheckbox, prompt]
+  )
 
   return (
     <AppDialogContext.Provider value={value}>
@@ -151,6 +167,17 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
                 <DialogTitle>{dialogState.options.title}</DialogTitle>
                 {dialogState.options.description ? (
                   <DialogDescription>{dialogState.options.description}</DialogDescription>
+                ) : null}
+                {dialogState.kind === "confirm" && dialogState.options.checkboxLabel ? (
+                  <label className="flex cursor-pointer items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(event) => setChecked(event.target.checked)}
+                      className="size-4 accent-primary"
+                    />
+                    {dialogState.options.checkboxLabel}
+                  </label>
                 ) : null}
                 {dialogState.kind === "prompt" ? (
                   <Input

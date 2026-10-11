@@ -13,7 +13,7 @@ import { QueuedUserMessage } from "../../components/messages/QueuedUserMessage"
 import { delegationsFor, noteDelegation } from "../../components/messages/SourcedMessage"
 import { messageNamingParent, ParentChatLink } from "../../components/messages/ParentChatLink"
 import { ReplyQuoteProjectContext } from "../../components/messages/ChatToolMessage"
-import { useParentChatId, useProjectIdForChat } from "../../stores/sidebarStore"
+import { useIsCowork, useParentChatId, useProjectIdForChat } from "../../stores/sidebarStore"
 import type { ChatToolCall } from "../../components/messages/ChatToolMessage"
 import { OpenLocalLinkProvider, type OpenLocalLinkTarget } from "../../components/messages/shared"
 import { ProcessingMessage } from "../../components/messages/ProcessingMessage"
@@ -258,6 +258,8 @@ interface ChatTranscriptViewportProps {
   latestToolIds: KannaState["latestToolIds"]
   isProcessing: boolean
   runtimeStatus: string | null
+  /** Whether a "waiting" chat is waiting on nothing but background processes. */
+  waitingOnProcess?: boolean
   isDraining: boolean
   commandError: string | null
   onStopDraining: () => void
@@ -468,6 +470,7 @@ const TranscriptScrollerBody = memo(function TranscriptScrollerBody({
   latestToolIds,
   isProcessing,
   runtimeStatus,
+  waitingOnProcess,
   isDraining,
   commandError,
   onStopDraining,
@@ -503,6 +506,8 @@ const TranscriptScrollerBody = memo(function TranscriptScrollerBody({
   scrollbarGutterHostRef,
 }: ChatTranscriptViewportProps) {
   const { scrollToEnd, scrollToMessage } = useMessageScroller()
+  // A cowork has no project to pick or browse: its folder is the chat's own.
+  const emptyStateIsCowork = useIsCowork(emptyStateProjectId ?? null)
   // Written by the minimap overlay, which owns the visibility subscription.
   // Read only by the throttled read-anchor writer, so a commit of lag costs
   // nothing and this component stays out of the scroll path entirely.
@@ -1130,7 +1135,7 @@ const TranscriptScrollerBody = memo(function TranscriptScrollerBody({
           it is not processing. It is not finished either, and this line is
           what says so here. A draining stream says it with its own, below. */}
       {isProcessing || (runtimeStatus === "waiting_on_subagent" && !isDraining)
-        ? <ProcessingMessage status={runtimeStatus ?? undefined} />
+        ? <ProcessingMessage status={runtimeStatus ?? undefined} waitingOnProcess={waitingOnProcess} />
         : null}
       {queuedMessages.map((message) => (
         <QueuedUserMessage
@@ -1290,7 +1295,7 @@ const TranscriptScrollerBody = memo(function TranscriptScrollerBody({
             </div>
             {/* Where the chat will start, under the line that asks what to
                 build. Outside the dimmed group so it reads as a control. */}
-            {emptyStateProjectId && emptyStateProjectPath ? (
+            {emptyStateProjectId && emptyStateProjectPath && !emptyStateIsCowork ? (
               <div
                 className={cn(
                   "flex max-w-full justify-center transition-opacity duration-300",
@@ -1320,7 +1325,7 @@ const TranscriptScrollerBody = memo(function TranscriptScrollerBody({
                   {/* On desktop usage lives in the widget column, which a new
                       chat opens; a phone's column is a closed sheet. */}
                   {showEmptyStateUsage ? <EmptyStateUsageCards socket={socket} activeChatId={activeChatId} /> : null}
-                  {emptyStateProjectId ? (
+                  {emptyStateProjectId && !emptyStateIsCowork ? (
                     <EmptyStateProjectChats
                       projectId={emptyStateProjectId}
                       activeChatId={activeChatId}

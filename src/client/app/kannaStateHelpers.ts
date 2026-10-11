@@ -3,6 +3,7 @@ import { isSubChat } from "../../shared/sub-chat"
 import { stripSystemMessages } from "../../shared/message-preview"
 import type { ComposerState } from "../stores/chatPreferencesStore"
 import { processTranscriptMessages } from "../lib/parseTranscript"
+import { projectGroupsOnly } from "../lib/cowork-groups"
 
 // Pure helpers backing useKannaState. Everything here is stateless and unit
 // testable; the hook composes these with socket subscriptions and React state.
@@ -188,7 +189,9 @@ export function projectActivity(group: SidebarData["projectGroups"][number]): nu
  * arbitrarily stale, so that would hoist a project you last touched months ago.
  * Every surface that renders these groups sorts by activity; this matches.
  */
-export function getMostRecentlyActiveProjectId(projectGroups: SidebarData["projectGroups"]): string | null {
+export function getMostRecentlyActiveProjectId(allGroups: SidebarData["projectGroups"]): string | null {
+  // A cowork is one chat's own folder, never the project a new chat should land in.
+  const projectGroups = projectGroupsOnly(allGroups)
   let bestId: string | null = null
   let bestActivity = -1
 

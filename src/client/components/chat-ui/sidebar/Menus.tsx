@@ -171,8 +171,8 @@ export function ChatRowMenu({
   editorLabel: string
   /** The project's forge page; absent when it has no browsable origin. */
   repoUrl?: string
-  /** Starts a fresh chat in this chat's project. */
-  onNewChat: () => void
+  /** Starts a fresh chat in this chat's project. Absent for a cowork's chat: its folder is not a project. */
+  onNewChat?: () => void
   onRename: () => void
   onShare: () => void
   onCopyPath: () => void
@@ -286,15 +286,17 @@ export function ChatRowMenu({
           <ContextMenuSeparator />
 
           {/* Project actions */}
-          <ContextMenuItem
-            onSelect={(event) => {
-              event.preventDefault()
-              onNewChat()
-            }}
-          >
-            <SquarePen className="h-3.5 w-3.5" />
-            <span className="text-xs font-medium">New Chat</span>
-          </ContextMenuItem>
+          {onNewChat ? (
+            <ContextMenuItem
+              onSelect={(event) => {
+                event.preventDefault()
+                onNewChat()
+              }}
+            >
+              <SquarePen className="h-3.5 w-3.5" />
+              <span className="text-xs font-medium">New Chat</span>
+            </ContextMenuItem>
+          ) : null}
           <ContextMenuItem
             onSelect={(event) => {
               event.stopPropagation()

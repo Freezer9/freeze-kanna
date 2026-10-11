@@ -719,6 +719,7 @@ export class EventStore {
           title: event.title,
           createdAt: event.timestamp,
           updatedAt: event.timestamp,
+          ...(event.kind ? { kind: event.kind } : {}),
         }
         this.state.projectsById.set(project.id, project)
         this.state.projectIdsByPath.set(localPath, project.id)
@@ -1315,7 +1316,7 @@ export class EventStore {
     return entries
   }
 
-  async openProject(localPath: string, title?: string) {
+  async openProject(localPath: string, title?: string, kind?: "cowork") {
     const normalized = resolveLocalPath(localPath)
     const existingId = this.state.projectIdsByPath.get(normalized)
     if (existingId) {
@@ -1335,6 +1336,7 @@ export class EventStore {
       projectId,
       localPath: normalized,
       title: title?.trim() || path.basename(normalized) || normalized,
+      ...(kind ? { kind } : {}),
     }
     await this.append(this.projectsLogPath, event)
     return this.state.projectsById.get(projectId)!
