@@ -20,12 +20,9 @@
   "include": [
     "scripts/**/*.ts",
     "vite.config.ts",
-    "vite.export-viewer.config.ts",
     "vite.demo.config.ts",
     "src/main.tsx",
     "src/index.css",
-    "src/export-viewer/**/*.ts",
-    "src/export-viewer/**/*.tsx",
     "src/demo/**/*.ts",
     "src/demo/**/*.tsx",
     "src/shared/**/*.ts",

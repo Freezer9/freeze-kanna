@@ -2,7 +2,7 @@ import { recordClientPerformance, startClientPerformance } from "./clientPerform
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useShallow } from "zustand/react/shallow"
-import { PROVIDERS, withPiFaveModels, type AgentProvider, type AppSettingsPatch, type AskUserQuestionAnswerMap, type AppSettingsSnapshot, type ChatDiffSnapshot, type FaveModel, type KeybindingsSnapshot, type LlmProviderSnapshot, type LlmProviderValidationResult, type ModelOptions, type ProviderCatalogEntry, type QueuedChatMessage, type StandaloneTranscriptExportCommandResult, type TranscriptEntry, type UpdateSnapshot } from "../../shared/types"
+import { PROVIDERS, withPiFaveModels, type AgentProvider, type AppSettingsPatch, type AskUserQuestionAnswerMap, type AppSettingsSnapshot, type ChatDiffSnapshot, type FaveModel, type KeybindingsSnapshot, type LlmProviderSnapshot, type LlmProviderValidationResult, type ModelOptions, type ProviderCatalogEntry, type QueuedChatMessage, type TranscriptEntry, type UpdateSnapshot } from "../../shared/types"
 import { NEW_CHAT_COMPOSER_ID, useChatPreferencesStore } from "../stores/chatPreferencesStore"
 import { useRightSidebarStore } from "../stores/rightSidebarStore"
 import { usePreviewedChatId } from "../stores/viewerStore"
@@ -25,7 +25,6 @@ import type { BranchActionFailure, BranchActionSuccess, ChatSnapshot, HydratedTr
 import type { AskUserQuestionItem } from "../components/messages/types"
 import type { OpenLocalLinkTarget } from "../components/messages/shared"
 import { useAppDialog } from "../components/ui/app-dialog"
-import { useTheme } from "../hooks/useTheme"
 import { processTranscriptMessages } from "../lib/parseTranscript"
 import { canCancelStatus, getLatestToolIds, hasNoTurnStatus, isProcessingStatus } from "./derived"
 import {
@@ -63,7 +62,6 @@ import { useBackgroundChatSubscriptions } from "./useBackgroundChatSubscriptions
 import { useChatCommands } from "./useChatCommands"
 import { useChatReadAnchor, type ChatReadAnchorState, type ReadAnchorLayoutSource } from "./useChatReadAnchor"
 import { useSendMessage } from "./useSendMessage"
-import { useShareExport } from "./useShareExport"
 import { useUpdateRestart } from "./useUpdateRestart"
 import type { EditorOpenSettings, OpenExternalAction, TerminalPreset } from "../../shared/protocol"
 import { applySidebarPatch, type SidebarPatch } from "../../shared/sidebar-patch"
@@ -201,9 +199,6 @@ export interface KannaState {
   isProcessing: boolean
   canCancel: boolean
   isDraining: boolean
-  isExportingStandalone: boolean
-  standaloneShareUrl: string | null
-  standaloneShareComplete: boolean
   navbarLocalPath?: string
   /**
    * `repo/branch` for the project `navbarLocalPath` points at, null when that
@@ -239,7 +234,6 @@ export interface KannaState {
   handleStopDraining: () => Promise<void>
   handleRenameChat: (chat: SidebarChatRow) => Promise<void>
   handleRenameProject: (target: string | { localPath: string }, sidebarTitle: string | undefined, realTitle: string) => Promise<void>
-  handleShareChat: (chatId?: string | null) => Promise<void>
   handleToggleChatPin: (chat: SidebarChatRow) => Promise<void>
   handleArchiveChat: (chat: SidebarChatRow) => Promise<void>
   handleOpenArchivedChat: (chatId: string) => Promise<void>
@@ -264,17 +258,12 @@ export interface KannaState {
     clearContext?: boolean,
     message?: string
   ) => Promise<void>
-  handleExportStandalone: (chatId?: string | null) => Promise<StandaloneTranscriptExportCommandResult | null>
-  handleCloseStandaloneShareDialog: () => void
-  handleOpenStandaloneShareLink: () => void
-  handleCopyStandaloneShareLink: () => Promise<boolean>
 }
 
 export function useKannaState(activeChatId: string | null): KannaState {
   const navigate = useNavigate()
   const socket = useKannaSocket()
   const dialog = useAppDialog()
-  const { resolvedTheme } = useTheme()
 
   const [localProjects, setLocalProjects] = useState<LocalProjectsSnapshot | null>(null)
   const [chatSnapshot, setChatSnapshot] = useState<ChatSnapshot | null>(null)
@@ -1132,16 +1121,6 @@ export function useKannaState(activeChatId: string | null): KannaState {
     defaultOpenLocalPath: navbarLocalPath,
   })
 
-  const {
-    isExportingStandalone,
-    standaloneShareUrl,
-    standaloneShareComplete,
-    handleExportStandalone,
-    handleShareChat,
-    handleCloseStandaloneShareDialog,
-    handleCopyStandaloneShareLink,
-    handleOpenStandaloneShareLink,
-  } = useShareExport({ socket, activeChatId, resolvedTheme, dialog, setCommandError })
 
   // The sidebar's New Chat: a chat in the project you're looking at, like the
   // iOS app. Picking another project is the empty chat's path button.
@@ -1206,9 +1185,6 @@ export function useKannaState(activeChatId: string | null): KannaState {
     isProcessing,
     canCancel,
     isDraining,
-    isExportingStandalone,
-    standaloneShareUrl,
-    standaloneShareComplete,
     navbarLocalPath,
     navbarRepoLabel,
     editorLabel,
@@ -1239,7 +1215,6 @@ export function useKannaState(activeChatId: string | null): KannaState {
     handleStopDraining,
     handleRenameChat,
     handleRenameProject,
-    handleShareChat,
     handleToggleChatPin,
     handleArchiveChat,
     handleOpenArchivedChat,
@@ -1255,9 +1230,5 @@ export function useKannaState(activeChatId: string | null): KannaState {
     handleCompose,
     handleAskUserQuestion,
     handleExitPlanMode,
-    handleExportStandalone,
-    handleCloseStandaloneShareDialog,
-    handleOpenStandaloneShareLink,
-    handleCopyStandaloneShareLink,
   }
 }

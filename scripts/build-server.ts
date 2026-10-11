@@ -9,8 +9,8 @@
  * don't see this.
  *
  * Output sits two levels under the package root, like src/server, so the
- * paths the server builds from import.meta (dist/client, dist/export-viewer,
- * package.json) resolve the same way from either.
+ * paths the server builds from import.meta (dist/client, package.json)
+ * resolve the same way from either.
  */
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"

@@ -45,7 +45,6 @@ function render(threads: SidebarThread[]) {
         onRestoreChat={() => undefined}
         onCreateChat={() => undefined}
         onRenameChat={() => undefined}
-        onShareChat={() => undefined}
         onForkChat={() => undefined}
         onArchiveChat={() => undefined}
         onDeleteChat={() => undefined}

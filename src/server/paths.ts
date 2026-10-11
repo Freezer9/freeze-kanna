@@ -246,7 +246,3 @@ export async function createDirectory(requestedPath: string): Promise<FsListResu
 export function getProjectUploadDir(localPath: string) {
   return path.join(resolveLocalPath(localPath), ".kanna", "uploads")
 }
-
-export function getProjectExportDir(localPath: string) {
-  return path.join(resolveLocalPath(localPath), ".kanna", "exports")
-}

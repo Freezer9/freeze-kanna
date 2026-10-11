@@ -41,13 +41,6 @@ jobs:
       # empty folder and start it before anything is uploaded or published.
       - run: bun run smoke:package
 
-      - run: bun run prepare:export-viewer-release-assets
-
-      - name: Upload export viewer release assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${RELEASE_TAG}" dist/export-viewer-release-assets/* --clobber
-
       - uses: actions/setup-node@v4
         with:
           node-version: "24"

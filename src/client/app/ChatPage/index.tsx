@@ -627,7 +627,6 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
   const navbarTitleActions = useMemo<ThreadRowMenuActions>(() => ({
     onCreateChat: (id) => { void state.handleCreateChat(id) },
     onRenameChat: (chat) => { void state.handleRenameChat(chat) },
-    onShareChat: (id) => { void state.handleShareChat(id) },
     onCopyPath: (path) => { void state.handleCopyPath(path) },
     onOpenExternalPath: (action, path) => { void state.handleOpenExternalPath(action, path) },
     onForkChat: (chat) => { void state.handleForkChat(chat) },
@@ -635,7 +634,7 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
     onArchiveChat: (chat) => { void state.handleArchiveChat(chat) },
     onRestoreChat: (id) => { void state.handleRestoreChat(id) },
     onDeleteChat: (chat) => { void state.handleDeleteChat(chat) },
-  }), [state.handleArchiveChat, state.handleCopyPath, state.handleCreateChat, state.handleDeleteChat, state.handleForkChat, state.handleOpenExternalPath, state.handleRenameChat, state.handleRestoreChat, state.handleShareChat, state.handleToggleChatPin])
+  }), [state.handleArchiveChat, state.handleCopyPath, state.handleCreateChat, state.handleDeleteChat, state.handleForkChat, state.handleOpenExternalPath, state.handleRenameChat, state.handleRestoreChat, state.handleToggleChatPin])
   // Straight to the socket: the sidebar's rename asks for the name in a
   // dialog, and here it has already been typed, in the tab.
   const handleRenameChatTab = useCallback((chatId: string, title: string) => {
@@ -943,13 +942,7 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
     void state.handleOpenExternal(action, editor)
   }, [state.handleOpenExternal])
 
-  // Stable so the memoized navbar can actually skip a render; an inline arrow
-  // here would be a new prop on every streamed entry.
-  const handleExportTranscript = useCallback(() => {
-    void state.handleShareChat(state.activeChatId)
-  }, [state.activeChatId, state.handleShareChat])
-
-  // Same rule, for ChatInputDock: every other prop it takes is already stable,
+  // Stable for ChatInputDock: every other prop it takes is already stable,
   // so an inline arrow here was the one thing defeating its memo - and then
   // ChatInput's memo below it - on every streamed entry.
   const handleEditModels = useCallback(() => setDefaultModelsDialogOpen(true), [])
@@ -1630,10 +1623,6 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
       widgetsOpen={showRightSidebar}
       onToggleWidgets={projectId ? handleToggleWidgets : undefined}
       onOpenExternal={handleOpenExternal}
-      onExportTranscript={state.activeChatId ? handleExportTranscript : undefined}
-      canExportTranscript={Boolean(state.activeChatId) && !state.isExportingStandalone}
-      isExportingTranscript={state.isExportingStandalone}
-      exportTranscriptComplete={state.standaloneShareComplete}
       editorPreset={editorPreset}
       editorCommandTemplate={editorCommandTemplate}
       platform={state.localProjects?.machine.platform}

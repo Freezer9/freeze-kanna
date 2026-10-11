@@ -1,5 +1,6 @@
 import type { PerformanceLog } from "./performance-log"
 import type { ServerWebSocket } from "bun"
+import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { PROTOCOL_VERSION } from "../shared/types"
 import type { ClientEnvelope, ServerEnvelope, SubscriptionTopic } from "../shared/protocol"
@@ -25,7 +26,6 @@ import { addConnection, getConnectionStatuses, pgListDatabases, pgListSchemas, p
 import { SERVER_PROVIDERS, applyPiFaveModels } from "./provider-catalog"
 import { readProjectQuickActions, writeProjectQuickActions } from "./project-quick-actions"
 import { installSkill, listGlobalSkillsWithSources, listInstalledSkills, searchSkills, uninstallSkill } from "./skills"
-import { writeStandaloneTranscriptExport } from "./standalone-export"
 import { TerminalManager } from "./terminal-manager"
 import type { WorktreeProbe } from "./worktree-probe"
 import type { ProjectIcons } from "./project-icons"
@@ -1030,6 +1030,24 @@ export function createWsRouter({
     })
   }
 
+  /**
+   * The newest cowork no one has sent a message in, with its empty chat if it
+   * still has one. A cowork whose folder is gone from disk does not count.
+   */
+  function findUnusedCowork(): { projectId: string; chatId: string | null } | null {
+    const chats = [...store.state.chatsById.values()].filter((chat) => !chat.deletedAt)
+    const candidates = [...store.state.projectsById.values()]
+      .filter((project) => project.kind === "cowork" && !project.deletedAt && existsSync(project.localPath))
+      .sort((a, b) => b.createdAt - a.createdAt)
+    for (const project of candidates) {
+      const own = chats.filter((chat) => chat.projectId === project.id)
+      if (own.some((chat) => chat.hasMessages || chat.lastMessageAt)) continue
+      const open = own.find((chat) => !chat.archivedAt)
+      return { projectId: project.id, chatId: open?.id ?? null }
+    }
+    return null
+  }
+
   /** Ack a chat command, then push what it changed: the ack first, so the sender never sees its own push before its answer. */
   async function finishChatCommand(ws: ServerWebSocket<ClientState>, id: string, outcome: ChatCommandOutcome<unknown>) {
     send(ws, {
@@ -1753,6 +1771,18 @@ export function createWsRouter({
           return
         }
         case "cowork.create": {
+          // A cowork nobody has written in yet is reused, so clicking New
+          // Cowork again does not leave another empty folder behind.
+          const unused = findUnusedCowork()
+          if (unused) {
+            if (unused.chatId) {
+              send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: { projectId: unused.projectId, chatId: unused.chatId } })
+              return
+            }
+            const outcome = await chatCommands.create(unused.projectId)
+            await finishChatCommand(ws, id, { ...outcome, result: { projectId: unused.projectId, chatId: outcome.result.chatId } })
+            return
+          }
           const { dir, title } = await createCoworkFolder(command.title, coworksRoot)
           const project = await store.openProject(dir, title, "cowork")
           const outcome = await chatCommands.create(project.id)
@@ -2070,21 +2100,6 @@ export function createWsRouter({
           // updates the registry, which pushes the chat like any task report.
           await agent.stopBackgroundTask(command.chatId, command.taskId)
           send(ws, { v: PROTOCOL_VERSION, type: "ack", id })
-          return
-        }
-        case "chat.exportStandalone": {
-          const { chat, project } = resolveChatProject(command.chatId)
-          const result = await writeStandaloneTranscriptExport({
-            chatId: chat.id,
-            title: chat.title,
-            localPath: project.localPath,
-            theme: command.theme,
-            sourceOrigin: command.sourceOrigin,
-            attachmentMode: command.attachmentMode,
-            messages: store.getMessages(command.chatId),
-            resolveMediaPath: (url) => store.resolveTranscriptMediaPath(url),
-          })
-          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result })
           return
         }
         case "chat.respondTool": {

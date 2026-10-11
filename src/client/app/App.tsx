@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom"
 import { Flower } from "lucide-react"
-import { StandaloneShareDialog } from "../components/chat-ui/StandaloneShareDialog"
 import { CommandPalette } from "../components/command-palette/CommandPalette"
 import { AppDialogProvider } from "../components/ui/app-dialog"
 import { Button } from "../components/ui/button"
@@ -287,9 +286,6 @@ function KannaLayout() {
   const handleSidebarRenameProject = useCallback((projectId: string, sidebarTitle: string | undefined, realTitle: string) => {
     void state.handleRenameProject(projectId, sidebarTitle, realTitle)
   }, [state.handleRenameProject])
-  const handleSidebarShareChat = useCallback((chatId: string) => {
-    void state.handleShareChat(chatId)
-  }, [state.handleShareChat])
   const handleSidebarArchiveChat = useCallback((chat: Parameters<typeof state.handleArchiveChat>[0]) => {
     void state.handleArchiveChat(chat)
   }, [state.handleArchiveChat])
@@ -332,9 +328,6 @@ function KannaLayout() {
     void state.socket.command({ type: "project.setPinned", projectId, pinned }).catch(() => {})
   }, [state.socket])
   useMigrateChannelPins(state.socket, state.sidebarReady)
-  const handleOpenChangelog = useCallback(() => {
-    navigate("/settings/changelog")
-  }, [navigate])
   // Rendered inline rather than through a `useMemo`: `KannaSidebar` is memoized
   // and every prop below is now stable, so React skips it on its own. The memo
   // wrapper used to be defeated anyway — its dep list named the sidebar
@@ -355,7 +348,6 @@ function KannaLayout() {
       currentProjectId={state.activeProjectId}
       keybindings={state.keybindings}
       onRenameChat={handleSidebarRenameChat}
-      onShareChat={handleSidebarShareChat}
       onToggleChatPin={state.handleToggleChatPin}
       onArchiveChat={handleSidebarArchiveChat}
       onOpenArchivedChat={handleOpenArchivedChat}
@@ -372,7 +364,6 @@ function KannaLayout() {
       onSetProjectPinned={handleSetProjectPinned}
       editorLabel={state.editorLabel}
       updateSnapshot={state.updateSnapshot}
-      onOpenChangelog={handleOpenChangelog}
     />
   )
 
@@ -468,17 +459,6 @@ function KannaLayout() {
       <Outlet context={state} />
       <SetupWizard />
       <CommandPalette state={state} />
-      <StandaloneShareDialog
-        open={Boolean(state.standaloneShareUrl)}
-        shareUrl={state.standaloneShareUrl ?? ""}
-        onOpenChange={(open) => {
-          if (!open) {
-            state.handleCloseStandaloneShareDialog()
-          }
-        }}
-        onOpenLink={state.handleOpenStandaloneShareLink}
-        onCopyLink={state.handleCopyStandaloneShareLink}
-      />
     </div>
   )
 }

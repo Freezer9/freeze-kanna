@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type ReactNode, type Ref } from "react"
-import { ArrowLeft, Check, Flower, Loader2, MoreHorizontal, PanelLeft, PanelRight, Search, Terminal, UserRoundPlus } from "lucide-react"
+import { ArrowLeft, Flower, MoreHorizontal, PanelLeft, PanelRight, Search, Terminal } from "lucide-react"
 import type { EditorOpenSettings, EditorPreset, OpenExternalAction, TerminalPreset } from "../../../shared/protocol"
 import { Button } from "../ui/button"
 import { CardHeader } from "../ui/card"
@@ -13,10 +13,6 @@ import { useAppSettingsStore } from "../../stores/appSettingsStore"
 function NavbarOverflowMenu({
   showOnDesktop,
   onToggleEmbeddedTerminal,
-  onExportTranscript,
-  canExportTranscript,
-  isExportingTranscript,
-  exportTranscriptComplete,
   isMac,
   editorPreset,
   editorCommandTemplate,
@@ -26,10 +22,6 @@ function NavbarOverflowMenu({
 }: {
   showOnDesktop: boolean
   onToggleEmbeddedTerminal?: () => void
-  onExportTranscript?: () => void
-  canExportTranscript: boolean
-  isExportingTranscript: boolean
-  exportTranscriptComplete: boolean
   isMac: boolean
   editorPreset: EditorPreset
   editorCommandTemplate?: string
@@ -39,7 +31,7 @@ function NavbarOverflowMenu({
 }) {
   const vsCodeWebUrl = useAppSettingsStore((s) => s.settings?.vsCodeWebUrl ?? "")
 
-  if (!onToggleEmbeddedTerminal && !onExportTranscript && !onOpenExternal) return null
+  if (!onToggleEmbeddedTerminal && !onOpenExternal) return null
 
   // Intercept VS Code so it opens the web server in a new browser tab rather
   // than asking the server to launch the desktop app.
@@ -104,25 +96,6 @@ function NavbarOverflowMenu({
             <span className="text-xs font-medium">Toggle Terminal</span>
           </ContextMenuItem>
         ) : null}
-        {onExportTranscript ? (
-          <ContextMenuItem
-            disabled={!canExportTranscript || isExportingTranscript}
-            onSelect={(event) => {
-              event.preventDefault()
-              if (!canExportTranscript || isExportingTranscript) return
-              onExportTranscript()
-            }}
-          >
-            {isExportingTranscript ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : exportTranscriptComplete ? (
-              <Check className="h-3.5 w-3.5 text-emerald-400" />
-            ) : (
-              <UserRoundPlus strokeWidth={2} className="h-3.5 w-3.5" />
-            )}
-            <span className="text-xs font-medium">Share Chat</span>
-          </ContextMenuItem>
-        ) : null}
       </ContextMenuContent>
     </ContextMenu>
   )
@@ -139,10 +112,6 @@ interface Props {
   widgetsOpen?: boolean
   onToggleWidgets?: () => void
   onOpenExternal?: (action: OpenExternalAction, editor?: EditorOpenSettings, terminal?: TerminalPreset) => void
-  onExportTranscript?: () => void
-  canExportTranscript?: boolean
-  isExportingTranscript?: boolean
-  exportTranscriptComplete?: boolean
   editorPreset?: EditorPreset
   editorCommandTemplate?: string
   platform?: NodeJS.Platform
@@ -294,10 +263,6 @@ function ChatNavbarImpl({
   widgetsOpen = false,
   onToggleWidgets,
   onOpenExternal,
-  onExportTranscript,
-  canExportTranscript = false,
-  isExportingTranscript = false,
-  exportTranscriptComplete = false,
   editorPreset = "cursor",
   editorCommandTemplate,
   platform = "darwin",
@@ -404,7 +369,7 @@ function ChatNavbarImpl({
         {titleSlot}
         <div className={cn("min-w-0 flex-1", titleSlot ? "md:hidden" : null)} />
 
-        {localPath && (onOpenExternal || onToggleEmbeddedTerminal || onToggleWidgets || onExportTranscript) ? (
+        {localPath && (onOpenExternal || onToggleEmbeddedTerminal || onToggleWidgets) ? (
           <div className="flex items-center gap-2 flex-shrink-0">
             {onOpenExternal ? (
               <div className="hidden md:block border border-border/70 rounded-[9px] backdrop-blur-lg">
@@ -420,15 +385,11 @@ function ChatNavbarImpl({
                 />
               </div>
             ) : null}
-            {(onToggleEmbeddedTerminal || onToggleWidgets || onExportTranscript || onOpenExternal) ? (
+            {(onToggleEmbeddedTerminal || onToggleWidgets || onOpenExternal) ? (
               <div className="flex items-center  rounded-[9px] h-[30px]">
                 <NavbarOverflowMenu
                   showOnDesktop={rightPanelVisible}
                   onToggleEmbeddedTerminal={onToggleEmbeddedTerminal}
-                  onExportTranscript={onExportTranscript}
-                  canExportTranscript={canExportTranscript}
-                  isExportingTranscript={isExportingTranscript}
-                  exportTranscriptComplete={exportTranscriptComplete}
                   isMac={isMac}
                   editorPreset={editorPreset}
                   editorCommandTemplate={editorCommandTemplate}
@@ -455,28 +416,6 @@ function ChatNavbarImpl({
                   <HotkeyTooltipContent side="bottom" shortcut={terminalShortcut} />
                 </HotkeyTooltip>
               ) : null}
-                {onExportTranscript ? (
-                  <Button
-                    variant="ghost"
-                    size="none"
-                    onClick={onExportTranscript}
-                    disabled={!canExportTranscript || isExportingTranscript}
-                    title="Share chat"
-                    aria-label="Share chat"
-                    className={cn(
-                      rightPanelVisible ? "hidden" : "hidden md:flex",
-                      "border border-border/0 hover:!border-border/0 px-1.5 h-9 hover:!bg-transparent disabled:opacity-50"
-                    )}
-                  >
-                    {isExportingTranscript ? (
-                      <Loader2 className="h-4 animate-spin" />
-                    ) : exportTranscriptComplete ? (
-                      <Check className="h-4 text-emerald-400" />
-                    ) : (
-                      <UserRoundPlus strokeWidth={2} className="h-4" />
-                    )}
-                  </Button>
-                ) : null}
                 {onToggleWidgets ? (
                   <HotkeyTooltip>
                     <HotkeyTooltipTrigger asChild>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { PROTOCOL_VERSION } from "../shared/types"
@@ -74,11 +74,49 @@ describe("cowork commands", () => {
     expect(await readFile(path.join(project!.localPath, "CLAUDE.md"), "utf8")).toContain("# Cowork")
   })
 
-  test("two coworks never share a folder", async () => {
-    const { store, command } = await setup()
-    const first = (await command({ type: "cowork.create", title: "Notes" }))?.result as { projectId: string }
-    const second = (await command({ type: "cowork.create", title: "Notes" }))?.result as { projectId: string }
-    expect(store.getProject(first.projectId)?.localPath).not.toBe(store.getProject(second.projectId)?.localPath)
+  test("New Cowork reopens a cowork nobody has written in instead of making another folder", async () => {
+    const { store, command, coworksRoot } = await setup()
+    const first = (await command({ type: "cowork.create" }))?.result as { projectId: string; chatId: string }
+    const again = (await command({ type: "cowork.create" }))?.result as { projectId: string; chatId: string }
+
+    expect(again).toEqual(first)
+    expect(await readdir(coworksRoot)).toHaveLength(1)
+    expect(store.listProjects().filter((project) => project.kind === "cowork")).toHaveLength(1)
+  })
+
+  test("once the cowork has a message, New Cowork makes a new folder", async () => {
+    const { store, command, coworksRoot } = await setup()
+    const first = (await command({ type: "cowork.create" }))?.result as { projectId: string; chatId: string }
+    await store.appendMessage(first.chatId, { _id: "m1", createdAt: Date.now(), kind: "user_prompt", content: "hi" } as never)
+
+    const second = (await command({ type: "cowork.create" }))?.result as { projectId: string; chatId: string }
+
+    expect(second.projectId).not.toBe(first.projectId)
+    expect(store.getProject(second.projectId)?.localPath).not.toBe(store.getProject(first.projectId)?.localPath)
+    expect(await readdir(coworksRoot)).toHaveLength(2)
+  })
+
+  test("an unused cowork whose chat was deleted gets a fresh chat in the same folder", async () => {
+    const { store, command, coworksRoot } = await setup()
+    const first = (await command({ type: "cowork.create" }))?.result as { projectId: string; chatId: string }
+    await store.deleteChat(first.chatId)
+
+    const again = (await command({ type: "cowork.create" }))?.result as { projectId: string; chatId: string }
+
+    expect(again.projectId).toBe(first.projectId)
+    expect(again.chatId).not.toBe(first.chatId)
+    expect(await readdir(coworksRoot)).toHaveLength(1)
+  })
+
+  test("an unused cowork whose folder is gone is not reused", async () => {
+    const { store, command, coworksRoot } = await setup()
+    const first = (await command({ type: "cowork.create" }))?.result as { projectId: string }
+    await rm(store.getProject(first.projectId)!.localPath, { recursive: true })
+
+    const second = (await command({ type: "cowork.create" }))?.result as { projectId: string }
+
+    expect(second.projectId).not.toBe(first.projectId)
+    expect(await readdir(coworksRoot)).toHaveLength(1)
   })
 
   test("cowork.delete hides the cowork and keeps its folder by default", async () => {

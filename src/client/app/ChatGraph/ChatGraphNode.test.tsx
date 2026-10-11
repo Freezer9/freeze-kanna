@@ -49,7 +49,6 @@ const ACTIONS: ChatReferenceActions = {
   menu: {
     onCreateChat: noop,
     onRenameChat: noop,
-    onShareChat: noop,
     onCopyPath: noop,
     onOpenExternalPath: noop,
     onForkChat: noop,

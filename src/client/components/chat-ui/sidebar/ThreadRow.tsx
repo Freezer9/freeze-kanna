@@ -38,7 +38,6 @@ interface ThreadRowProps {
   onSelect: (chatId: string) => void
   onCreateChat: (projectId: string) => void
   onRenameChat: (chat: SidebarThread["row"]) => void
-  onShareChat: (chatId: string) => void
   onCopyPath: (localPath: string) => void
   onOpenExternalPath: (action: "open_finder" | "open_editor", localPath: string) => void
   onForkChat: (chat: SidebarThread["row"]) => void
@@ -200,7 +199,6 @@ function ThreadRowImpl({
   onSelect,
   onCreateChat,
   onRenameChat,
-  onShareChat,
   onCopyPath,
   onOpenExternalPath,
   onForkChat,
@@ -216,7 +214,6 @@ function ThreadRowImpl({
       editorLabel={editorLabel}
       onCreateChat={onCreateChat}
       onRenameChat={onRenameChat}
-      onShareChat={onShareChat}
       onCopyPath={onCopyPath}
       onOpenExternalPath={onOpenExternalPath}
       onForkChat={onForkChat}
@@ -246,7 +243,7 @@ function ThreadRowImpl({
 /** What a chat's right-click menu does, as the sidebar hands it to a row. */
 export type ThreadRowMenuActions = Pick<
   ThreadRowProps,
-  | "onCreateChat" | "onRenameChat" | "onShareChat" | "onCopyPath" | "onOpenExternalPath"
+  | "onCreateChat" | "onRenameChat" | "onCopyPath" | "onOpenExternalPath"
   | "onForkChat" | "onToggleChatPin" | "onArchiveChat" | "onRestoreChat" | "onDeleteChat"
 >
 
@@ -263,7 +260,6 @@ export function ThreadRowMenu({
   editorLabel,
   onCreateChat,
   onRenameChat,
-  onShareChat,
   onCopyPath,
   onOpenExternalPath,
   onForkChat,
@@ -293,7 +289,6 @@ export function ThreadRowMenu({
       onNewChat={thread.kind === "cowork" ? undefined : () => onCreateChat(thread.projectId)}
       onRestore={archived ? () => onRestoreChat(thread.row.chatId) : undefined}
       onRename={() => onRenameChat(thread.row)}
-      onShare={() => onShareChat(thread.row.chatId)}
       onCopyPath={() => onCopyPath(thread.row.localPath)}
       onOpenInFinder={() => onOpenExternalPath("open_finder", thread.row.localPath)}
       onOpenInEditor={() => onOpenExternalPath("open_editor", thread.row.localPath)}

@@ -29,7 +29,6 @@ export const DEFAULT_OPENROUTER_SDK_MODEL = "moonshotai/kimi-k2.5:nitro"
 
 export type AttachmentKind = "image" | "file"
 export type StandaloneTranscriptAttachmentMode = "metadata" | "bundle"
-export type StandaloneTranscriptTheme = "light" | "dark"
 
 export interface SkillSearchResult {
   id: string
@@ -143,48 +142,6 @@ export interface ChatAttachment {
   mimeType: string
   size: number
 }
-
-export interface StandaloneTranscriptBundle {
-  /** Source Kanna origin for recognizing absolute chat references in exports. */
-  sourceOrigin?: string
-  version: 1
-  chatId: string
-  title: string
-  localPath: string
-  exportedAt: string
-  viewerVersion: string
-  theme: StandaloneTranscriptTheme
-  attachmentMode: StandaloneTranscriptAttachmentMode
-  messages: TranscriptEntry[]
-}
-
-export interface StandaloneTranscriptExportResult {
-  ok: true
-  outputDir: string
-  indexHtmlPath: string
-  transcriptJsonPath: string
-  attachmentMode: StandaloneTranscriptAttachmentMode
-  totalAttachmentCount: number
-  bundledAttachmentCount: number
-  shareSlug: string
-  shareUrl: string
-  uploadedFileCount: number
-}
-
-export interface StandaloneTranscriptExportFailureResult {
-  ok: false
-  error: string
-  outputDir: string
-  transcriptJsonPath: string
-  transcriptFileName: string
-  transcriptJson: string
-  shareSlug: string
-  shareUrl: string
-}
-
-export type StandaloneTranscriptExportCommandResult =
-  | StandaloneTranscriptExportResult
-  | StandaloneTranscriptExportFailureResult
 
 /**
  * Who sent a message, when it was not typed into the composer. Absent means

@@ -15,7 +15,6 @@ interface Props {
   onRestoreChat: (chatId: string) => void
   onCreateChat: (projectId: string) => void
   onRenameChat: (chat: SidebarChatRow) => void
-  onShareChat: (chatId: string) => void
   onForkChat: (chat: SidebarChatRow) => void
   onArchiveChat: (chat: SidebarChatRow) => void
   onDeleteChat: (chat: SidebarChatRow) => void
@@ -42,7 +41,6 @@ function ArchivedSectionImpl({
   onRestoreChat,
   onCreateChat,
   onRenameChat,
-  onShareChat,
   onForkChat,
   onArchiveChat,
   onDeleteChat,
@@ -72,7 +70,6 @@ function ArchivedSectionImpl({
               onSelect={onOpenArchivedChat}
               onCreateChat={onCreateChat}
               onRenameChat={onRenameChat}
-              onShareChat={onShareChat}
               onCopyPath={onCopyPath}
               onOpenExternalPath={onOpenExternalPath}
               onForkChat={onForkChat}

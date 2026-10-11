@@ -98,7 +98,6 @@ interface KannaSidebarProps {
   currentProjectId: string | null
   keybindings: KeybindingsSnapshot | null
   onRenameChat: (chat: SidebarChatRow) => void
-  onShareChat: (chatId: string) => void
   onToggleChatPin: (chat: SidebarChatRow) => void
   onArchiveChat: (chat: SidebarChatRow) => void
   onOpenArchivedChat: (chatId: string) => void
@@ -119,7 +118,6 @@ interface KannaSidebarProps {
   onSetProjectPinned: (projectId: string, pinned: boolean) => void
   editorLabel: string
   updateSnapshot: UpdateSnapshot | null
-  onOpenChangelog: () => void
 }
 
 /**
@@ -132,11 +130,10 @@ const PILL_WORD = "block leading-none -mr-[0.05em] [text-box:trim-both_cap_alpha
 
 const VERSION_PILL_TONES = {
   dev: "border-border bg-muted text-muted-foreground",
-  update: "bg-logo/20 border-logo/20 text-logo hover:bg-logo hover:text-foreground",
   nightly: "bg-blue-500/15 border-blue-500/25 text-blue-600 hover:bg-blue-500 hover:text-white hover:border-blue-500 dark:text-blue-400 dark:hover:text-white",
 } as const
 
-/** The DEV / UPDATE / NIGHTLY pill: one shape, the tone sets text and color. */
+/** The DEV / NIGHTLY pill: one shape, the tone sets text and color. */
 function VersionPill({ tone, label, busy, ...props }: {
   tone: keyof typeof VERSION_PILL_TONES
   label: string
@@ -342,7 +339,6 @@ function KannaSidebarImpl({
   currentProjectId,
   keybindings,
   onRenameChat,
-  onShareChat,
   onToggleChatPin,
   onArchiveChat,
   onOpenArchivedChat,
@@ -359,7 +355,6 @@ function KannaSidebarImpl({
   onSetProjectPinned,
   editorLabel,
   updateSnapshot,
-  onOpenChangelog,
 }: KannaSidebarProps) {
   // The one place that wants the whole snapshot. Selected here rather than
   // passed down so a sidebar push re-renders this component and nothing above
@@ -596,7 +591,6 @@ function KannaSidebarImpl({
       editorLabel={editorLabel}
       onCreateChat={(projectId) => { closeCard(); onCreateChat(projectId) }}
       onRenameChat={(chat) => { closeCard(); onRenameChat(chat) }}
-      onShareChat={(chatId) => { closeCard(); onShareChat(chatId) }}
       onForkChat={(chat) => { closeCard(); onForkChat(chat) }}
       onDeleteChat={(chat) => { closeCard(); onDeleteChat(chat) }}
       onCopyPath={onCopyPath}
@@ -607,7 +601,7 @@ function KannaSidebarImpl({
     >
       {row}
     </ThreadRowMenu>
-  ), [editorLabel, handleRestoreChat, onArchiveChat, onCopyPath, onCreateChat, onDeleteChat, onForkChat, onOpenExternalPath, onRenameChat, onShareChat, onToggleChatPin])
+  ), [editorLabel, handleRestoreChat, onArchiveChat, onCopyPath, onCreateChat, onDeleteChat, onForkChat, onOpenExternalPath, onRenameChat, onToggleChatPin])
 
   const channelActions = useMemo<ChannelActions>(() => ({
     editorLabel,
@@ -664,7 +658,6 @@ function KannaSidebarImpl({
         onSelect={selectChat}
         onCreateChat={onCreateChat}
         onRenameChat={onRenameChat}
-        onShareChat={onShareChat}
         onCopyPath={onCopyPath}
         onOpenExternalPath={onOpenExternalPath}
         onForkChat={onForkChat}
@@ -674,7 +667,7 @@ function KannaSidebarImpl({
         onDeleteChat={onDeleteChat}
       />
     )
-  }, [activeChatId, editorLabel, nowMs, onToggleChatPin, onArchiveChat, onCopyPath, onCreateChat, onDeleteChat, onForkChat, onOpenExternalPath, onRenameChat, handleRestoreChat, onShareChat, resolvedKeybindings, selectChat, showNumberJumpHints, threadByChatId, visibleIndexByChatId])
+  }, [activeChatId, editorLabel, nowMs, onToggleChatPin, onArchiveChat, onCopyPath, onCreateChat, onDeleteChat, onForkChat, onOpenExternalPath, onRenameChat, handleRestoreChat, resolvedKeybindings, selectChat, showNumberJumpHints, threadByChatId, visibleIndexByChatId])
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -906,7 +899,6 @@ function KannaSidebarImpl({
   const statusDotClass = connectionStatus === "connected" ? "bg-emerald-500" : "bg-amber-500"
   const showNightlyUpdate = isNightlyVersion(updateSnapshot?.currentVersion ?? "")
     && updateSnapshot?.nightly?.status === "available"
-  const showUpdateButton = showNightlyUpdate || updateSnapshot?.updateAvailable === true
   const showDevBadge = updateSnapshot
     ? updateSnapshot.latestVersion === `${updateSnapshot.currentVersion}-dev`
     : false
@@ -921,15 +913,6 @@ function KannaSidebarImpl({
       disabled={isUpdating}
       onClick={() => navigate("/settings/labs#nightlyBuilds")}
       title="New nightly available. Open Labs to build latest main."
-    />
-  ) : showUpdateButton ? (
-    <VersionPill
-      tone="update"
-      label="Update"
-      busy={isUpdating}
-      disabled={isUpdating}
-      onClick={onOpenChangelog}
-      title={updateSnapshot?.latestVersion ? `Update to ${updateSnapshot.latestVersion}` : "Update Kanna"}
     />
   ) : null
 
@@ -1315,7 +1298,6 @@ function KannaSidebarImpl({
                 onRestoreChat={handleRestoreChat}
                 onCreateChat={onCreateChat}
                 onRenameChat={onRenameChat}
-                onShareChat={onShareChat}
                 onForkChat={onForkChat}
                 onToggleChatPin={onToggleChatPin}
                 onArchiveChat={onArchiveChat}
@@ -1341,7 +1323,6 @@ function KannaSidebarImpl({
                   onRestoreChat={handleRestoreChat}
                   onCreateChat={onCreateChat}
                   onRenameChat={onRenameChat}
-                  onShareChat={onShareChat}
                   onForkChat={onForkChat}
                   onToggleChatPin={onToggleChatPin}
                   onArchiveChat={onArchiveChat}
@@ -1362,7 +1343,6 @@ function KannaSidebarImpl({
                 onRestoreChat={handleRestoreChat}
                 onCreateChat={onCreateChat}
                 onRenameChat={onRenameChat}
-                onShareChat={onShareChat}
                 onForkChat={onForkChat}
                 onArchiveChat={onArchiveChat}
                 onDeleteChat={onDeleteChat}

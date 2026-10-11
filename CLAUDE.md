@@ -8,7 +8,7 @@ Bun server + React 19 client, talking over one WebSocket.
 - `bun run dev` — client (Vite) + server together
 - `bun test` — unit/integration suite (Bun test)
 - `bun run check` — typecheck + both production builds
-- `bun run build` — client + export-viewer bundles
+- `bun run build` — client + server bundles
 
 ## How it fits together
 
