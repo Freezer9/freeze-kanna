@@ -1,14 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { ChevronsUpDown, Cloud, ExternalLink, LaptopMinimal, Loader2, Settings2 } from "lucide-react"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "../components/ui/dialog"
-import { CloudPairPanel } from "../components/cloud/CloudPairPanel"
 import { useCloudPairSession } from "../components/cloud/useCloudPairSession"
 import { InputPopover, PopoverMenuItem } from "../components/chat-ui/ChatPreferenceControls"
 import { findCurrentMachine, useConnectionStore } from "../stores/connectionStore"
@@ -55,8 +46,8 @@ function OnlineDot({ online }: { online: boolean }) {
 /**
  * Sidebar machine switcher. Cloud mode lists the account's machines and
  * navigates between their subdomains (mode comes from connectionStore's
- * /__cloud/machines feature detection); local mode offers one-click pairing,
- * or a shortcut to the hosted URL once this machine has one. A paired
+ * /__cloud/machines feature detection); local mode only shows a shortcut to
+ * the hosted URL once this machine has one. A paired
  * machine on localhost lists its Fleet too (connectionStore). In Kanna for
  * Mac the app does the switching (this Mac at localhost, the rest at
  * kanna.sh).
@@ -68,9 +59,7 @@ export function MachineSwitcher() {
   const fromMacApp = useConnectionStore((state) => state.fromMacApp)
   const thisMachineSubdomain = useConnectionStore((state) => state.thisMachine)
   const showingMachine = useConnectionStore((state) => state.showingMachine)
-  const [pairDialogOpen, setPairDialogOpen] = useState(false)
-  const { session, starting, begin } = useCloudPairSession({ enabled: mode === "local" })
-  const startedRef = useRef(false)
+  const { session } = useCloudPairSession({ enabled: mode === "local" })
   // The machine being switched to. Loading another machine takes a moment
   // (a new origin, a new socket), and without this the picker closes and
   // nothing seems to happen.
@@ -99,53 +88,22 @@ export function MachineSwitcher() {
     }
   }, [mode, load])
 
-  // Mint a claim URL the first time the dialog opens; the server reuses a
-  // live session, so reopening never burns a code.
-  useEffect(() => {
-    if (!pairDialogOpen || startedRef.current) return
-    if (session.status === "paired" || session.status === "unsupported") return
-    startedRef.current = true
-    begin()
-  }, [pairDialogOpen, session.status, begin])
-
   if (mode === "unknown") {
     return null
   }
 
   if (mode === "local") {
-    const pairedOrigin = session.status === "paired" ? session.appOrigin : null
+    // Pairing is not offered here: a machine that is not on Kanna Cloud shows nothing.
+    if (session.status !== "paired" || !session.appOrigin) return null
     return (
       <MachineSection>
-        {pairedOrigin ? (
-          <a href={pairedOrigin} target="_blank" rel="noreferrer" className={SIDEBAR_BUTTON_CLASS}>
-            <span className="flex min-w-0 items-center gap-2">
-              <Cloud className="ml-[1px] size-4 shrink-0" />
-              <span className="truncate text-xs font-medium">{displayClaimUrl(pairedOrigin)}</span>
-            </span>
-            <ExternalLink className="size-3.5 shrink-0 opacity-60" />
-          </a>
-        ) : (
-          <button type="button" onClick={() => setPairDialogOpen(true)} className={SIDEBAR_BUTTON_CLASS}>
-            <span className="flex min-w-0 items-center gap-2">
-              <Cloud className="ml-[1px] size-4 shrink-0" />
-              <span className="truncate text-xs font-medium">Setup Kanna Cloud</span>
-            </span>
-            <ExternalLink className="size-3.5 shrink-0 opacity-60" />
-          </button>
-        )}
-        <Dialog open={pairDialogOpen} onOpenChange={setPairDialogOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Use this machine from anywhere</DialogTitle>
-              <DialogDescription>
-                Get a personal URL that works from any browser, 100% free.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogBody>
-              <CloudPairPanel session={session} starting={starting} onRetry={begin} />
-            </DialogBody>
-          </DialogContent>
-        </Dialog>
+        <a href={session.appOrigin} target="_blank" rel="noreferrer" className={SIDEBAR_BUTTON_CLASS}>
+          <span className="flex min-w-0 items-center gap-2">
+            <Cloud className="ml-[1px] size-4 shrink-0" />
+            <span className="truncate text-xs font-medium">{displayClaimUrl(session.appOrigin)}</span>
+          </span>
+          <ExternalLink className="size-3.5 shrink-0 opacity-60" />
+        </a>
       </MachineSection>
     )
   }
