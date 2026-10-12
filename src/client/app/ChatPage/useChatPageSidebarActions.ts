@@ -12,7 +12,6 @@ import type {
   ChatMergeBranchResult,
   ChatMergePreviewResult,
   ChatSyncResult,
-  DiffCommitMode,
   DiffCommitResult,
   GitHubPublishInfo,
   GitHubRepoAvailabilityResult,
@@ -233,7 +232,7 @@ export function useChatPageSidebarActions({
   // rendering rather than the active chat: the file selection came from that
   // project's snapshot, and the active chat can switch (to another project)
   // while the commit — or the generate round-trip before it — is in flight.
-  const handleCommitDiffs = useCallback(async (args: { paths: string[]; summary: string; description: string; mode: DiffCommitMode }) => {
+  const handleCommitDiffs = useCallback(async (args: { paths: string[]; summary: string; description: string }) => {
     if (!projectId) {
       return null
     }
@@ -244,7 +243,6 @@ export function useChatPageSidebarActions({
         paths: args.paths,
         summary: args.summary,
         description: args.description,
-        mode: args.mode,
       })
       if (result.snapshotChanged) {
         refreshDiffs()
@@ -252,9 +250,7 @@ export function useChatPageSidebarActions({
       if (!result.ok) {
         await dialog.alert({
           title: result.title,
-          description: result.localCommitCreated
-            ? `${result.message}\n\nA local commit was created, but the push did not complete.${result.detail ? `\n\n${result.detail}` : ""}`
-            : `${result.message}${result.detail ? `\n\n${result.detail}` : ""}`,
+          description: `${result.message}${result.detail ? `\n\n${result.detail}` : ""}`,
           closeLabel: "OK",
         })
       }

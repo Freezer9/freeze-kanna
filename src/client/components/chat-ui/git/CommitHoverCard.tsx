@@ -1,6 +1,7 @@
 import { type RefObject, useState } from "react"
 import { Check, Copy, FileDiff, GitCommitHorizontal, GitMerge } from "lucide-react"
 import type { ChatBranchHistoryEntry, ChatCommitDetails } from "../../../../shared/types"
+import { getRepoUrlLabel } from "../../../../shared/git-url"
 import { cn } from "../../../lib/utils"
 import { formatPromptTimestamp } from "../../messages/ResultMessage"
 import { TURN_CARD_ROW_INSET, TurnCardMessage, TurnCardMetaRow, TurnCardMetaSeparator } from "../../ui/turn-card"
@@ -75,11 +76,11 @@ export function CommitHoverCardContent({
       </TurnCardMetaRow>
       {/* The whole message, which the row cuts to one line: the subject in the
           prompt's weight, the body under it like a reply. Opens the commit on
-          GitHub when the repo is there, as the row does. */}
+          its forge when the repo is on one, as the row does. */}
       <div className="mt-1 space-y-1">
         <TurnCardMessage
           className="line-clamp-3 text-sm font-medium text-popover-foreground"
-          label="Open this commit on GitHub"
+          label={`Open this commit on ${getRepoUrlLabel(entry.commitUrl)}`}
           onSelect={onOpenCommit}
         >
           {entry.summary}
@@ -128,7 +129,7 @@ function CommitHoverCardBody({
     <CommitHoverCardContent
       entry={entry}
       details={details}
-      onOpenCommit={entry.githubUrl ? () => openInNewTab(entry.githubUrl!) : undefined}
+      onOpenCommit={entry.commitUrl ? () => openInNewTab(entry.commitUrl!) : undefined}
       onOpenCheck={openInNewTab}
     />
   )

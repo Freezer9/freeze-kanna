@@ -23,6 +23,8 @@ import { OpenRouterCallbackPage } from "./OpenRouterCallbackPage"
 // Code-split: its own route, with 8 settings sections and a second
 // react-markdown instance behind the changelog.
 const SettingsPage = lazy(() => import("./SettingsPage").then((m) => ({ default: m.SettingsPage })))
+const TasksProjectsPage = lazy(() => import("./tasks/tasks-projects-page").then((m) => ({ default: m.TasksProjectsPage })))
+const TasksProjectPage = lazy(() => import("./tasks/tasks-project-page").then((m) => ({ default: m.TasksProjectPage })))
 const WorkflowsGalleryPage = lazy(() => import("./WorkflowsGalleryPage").then((m) => ({ default: m.WorkflowsGalleryPage })))
 import { TerminalPage } from "./TerminalPage"
 import { DevicePanel } from "./DevicePanel"
@@ -264,7 +266,7 @@ function KannaLayout() {
   const chatSoundId = useChatSoundPreferencesStore((store) => store.chatSoundId)
   const chatBrowserNotificationPreference = useChatSoundPreferencesStore((store) => store.chatBrowserNotificationPreference)
   // Pages with no header of their own get a floating back button on mobile.
-  const showMobileBackButton = location.pathname === "/home" || location.pathname === "/terminal"
+  const showMobileBackButton = location.pathname === "/home" || location.pathname === "/terminal" || location.pathname.startsWith("/tasks")
   // Selected as the finished string rather than derived from the snapshot: the
   // title changes when a chat is renamed or a badge count moves, and this hook
   // should not re-render the layout for anything else the sidebar carries.
@@ -505,6 +507,9 @@ export function App() {
                 there; beside it on desktop goes what `/` shows. */}
             <Route path="/project/:projectId" element={<div className="hidden md:contents"><LocalProjectsPage /></div>} />
             <Route path="/terminal" element={<TerminalPage />} />
+            {/* A self-hosted Plane, read-only: its projects, then one project's tasks as a list, board or timeline. */}
+            <Route path="/tasks" element={<Suspense fallback={null}><TasksProjectsPage /></Suspense>} />
+            <Route path="/tasks/:projectId" element={<Suspense fallback={null}><TasksProjectPage /></Suspense>} />
             {/* Every state of the Tasks and Workflow widgets, on made-up data. */}
             <Route path="/workflows" element={<Suspense fallback={null}><WorkflowsGalleryPage /></Suspense>} />
           </Route>

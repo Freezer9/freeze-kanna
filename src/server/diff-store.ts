@@ -27,12 +27,11 @@ import type {
   ChatMergeBranchResult,
   ChatMergePreviewResult,
   ChatSyncResult,
-  DiffCommitMode,
   DiffCommitResult,
   SelectedBranch,
   UpstreamStatus,
 } from "../shared/types"
-import { buildKannaCommitAttribution } from "./attribution"
+import { buildCommitWebUrl } from "../shared/git-url"
 import { generateCommitMessageDetailed } from "./generate-commit-message"
 import { getGhAuthInfo } from "./github"
 import { BranchPullRequestStore } from "./github-branch-pr"
@@ -98,7 +97,7 @@ function branchHistoryEqual(left: ChatBranchHistorySnapshot, right: ChatBranchHi
       && entry.description === other.description
       && entry.authorName === other.authorName
       && entry.authoredAt === other.authoredAt
-      && entry.githubUrl === other.githubUrl
+      && entry.commitUrl === other.commitUrl
       && entry.tags.length === other.tags.length
       && entry.tags.every((tag, tagIndex) => tag === other.tags[tagIndex])
   })
@@ -208,7 +207,7 @@ function summarizeGitFailure(detail: string, fallback: string) {
     ?? fallback
 }
 
-function createCommitFailure(mode: DiffCommitMode, detail: string): DiffCommitResult {
+function createCommitFailure(detail: string): DiffCommitResult {
   const normalized = detail.toLowerCase()
   let title = "Commit failed"
   let message = summarizeGitFailure(detail, "Git could not create the commit.")
@@ -223,8 +222,6 @@ function createCommitFailure(mode: DiffCommitMode, detail: string): DiffCommitRe
 
   return {
     ok: false,
-    mode,
-    phase: "commit",
     title,
     message,
     detail,
@@ -254,20 +251,6 @@ function classifyPushFailure(detail: string, fallbackMessage: string) {
   }
 
   return { title, message }
-}
-
-function createPushFailure(mode: DiffCommitMode, detail: string, snapshotChanged: boolean): DiffCommitResult {
-  const { title, message } = classifyPushFailure(detail, "Git could not push the commit.")
-  return {
-    ok: false,
-    mode,
-    phase: "push",
-    title,
-    message,
-    detail,
-    localCommitCreated: true,
-    snapshotChanged,
-  }
 }
 
 function createSyncPushFailure(detail: string, snapshotChanged: boolean): ChatSyncResult {
@@ -734,11 +717,6 @@ export async function fetchGitHubPullRequest(
   return await response.json() as GitHubPullRequestDetailResponse
 }
 
-function buildGitHubCommitUrl(remoteUrl: string | null, sha: string) {
-  const slug = extractGitHubRepoSlug(remoteUrl)
-  return slug ? `https://github.com/${slug}/commit/${sha}` : undefined
-}
-
 async function getTagsByCommit(repoRoot: string, shas: string[]): Promise<Map<string, string[]>> {
   const tagMap = new Map<string, string[]>()
   if (shas.length === 0) return tagMap
@@ -819,7 +797,7 @@ async function getBranchHistory(args: {
   const entries: ChatBranchHistoryEntry[] = parsedRecords.map((record) => ({
     ...record,
     tags: tagMap.get(record.sha) ?? [],
-    githubUrl: buildGitHubCommitUrl(remoteUrl, record.sha),
+    commitUrl: buildCommitWebUrl(remoteUrl, record.sha),
   }))
 
   return { entries }
@@ -2965,7 +2943,6 @@ export class DiffStore {
     paths: string[]
     summary: string
     description?: string
-    mode: DiffCommitMode
   }) {
     const summary = args.summary.trim()
     const description = args.description?.trim()
@@ -2982,11 +2959,6 @@ export class DiffStore {
     if (!repo) {
       throw new Error("Project is not in a git repository")
     }
-    const [hasUpstream, originRemoteUrl] = await Promise.all([
-      hasUpstreamBranch(repo.repoRoot),
-      getOriginRemoteUrl(repo.repoRoot),
-    ])
-    const hasOriginRemote = originRemoteUrl !== null
 
     const currentDirtyEntries = await listDirtyPaths(repo.repoRoot)
     const currentDirtyPathsByPath = new Map(currentDirtyEntries.map((entry) => [entry.path, entry]))
@@ -3030,7 +3002,7 @@ export class DiffStore {
       )
       if (addTrackedResult.exitCode !== 0) {
         await this.refreshSnapshot(args.projectId, args.projectPath, { force: true })
-        return createCommitFailure(args.mode, formatGitFailure(addTrackedResult))
+        return createCommitFailure(formatGitFailure(addTrackedResult))
       }
     }
 
@@ -3043,7 +3015,7 @@ export class DiffStore {
       )
       if (addUntrackedResult.exitCode !== 0) {
         await this.refreshSnapshot(args.projectId, args.projectPath, { force: true })
-        return createCommitFailure(args.mode, formatGitFailure(addUntrackedResult))
+        return createCommitFailure(formatGitFailure(addUntrackedResult))
       }
     }
 
@@ -3051,63 +3023,22 @@ export class DiffStore {
     if (description) {
       commitArgs.push("-m", description)
     }
-    // Kanna's own attribution, as its own -m paragraph (git joins them with a
-    // blank line, which is exactly the placement git wants for a trailer
-    // block). Each part is skipped if the author already typed it, so it never
-    // doubles up.
-    const attribution = buildKannaCommitAttribution([summary, description].filter(Boolean).join("\n\n"))
-    if (attribution) {
-      commitArgs.push("-m", attribution)
-    }
     commitArgs.push("--pathspec-from-file=-", "--pathspec-file-nul")
 
     const commitResult = await runGit(commitArgs, repo.repoRoot, { stdin: toPathspecStdin(committablePaths) })
     if (commitResult.exitCode !== 0) {
       await this.refreshSnapshot(args.projectId, args.projectPath, { force: true })
-      return createCommitFailure(args.mode, formatGitFailure(commitResult))
+      return createCommitFailure(formatGitFailure(commitResult))
     }
 
     const snapshotChanged = await this.refreshSnapshot(args.projectId, args.projectPath, { force: true })
     const branchName = await getBranchName(repo.repoRoot)
     const skipped = skippedPaths.length > 0 ? { skippedPaths } : {}
 
-    if (args.mode === "commit_only") {
-      return {
-        ok: true,
-        mode: args.mode,
-        branchName,
-        pushed: false,
-        snapshotChanged,
-        ...skipped,
-      } satisfies DiffCommitResult
-    }
-
-    if (!hasUpstream && !hasOriginRemote) {
-      return {
-        ok: true,
-        mode: args.mode,
-        branchName,
-        pushed: false,
-        snapshotChanged,
-        ...skipped,
-      } satisfies DiffCommitResult
-    }
-
-    const pushResult = hasUpstream
-      ? await runGit(["push"], repo.repoRoot)
-      : await runGit(["push", "-u", "origin", "HEAD"], repo.repoRoot)
-    if (pushResult.exitCode !== 0) {
-      return createPushFailure(args.mode, formatGitFailure(pushResult), snapshotChanged)
-    }
-
-    const postPushSnapshotChanged = await this.refreshSnapshot(args.projectId, args.projectPath, { force: true })
-
     return {
       ok: true,
-      mode: args.mode,
       branchName,
-      pushed: true,
-      snapshotChanged: snapshotChanged || postPushSnapshotChanged,
+      snapshotChanged,
       ...skipped,
     } satisfies DiffCommitResult
   }

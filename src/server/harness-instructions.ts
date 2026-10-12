@@ -1,5 +1,4 @@
 import { KANNA_CHAT_LINK_INSTRUCTIONS } from "../shared/chat-links"
-import { buildKannaAttributionInstructions } from "./attribution"
 import { buildCoworkRules } from "./coworks"
 import { KANNA_VISUALIZATION_SKILL_INSTRUCTIONS } from "./visualization-instructions"
 
@@ -43,7 +42,7 @@ export const KANNA_VISUALIZATION_INSTRUCTIONS = [
  * in the system prompt where the provider has an append hook (claude, pi,
  * codex), so it is cached there instead of being re-sent in every user turn.
  * Only notices that change turn to turn (skills, concurrent agents, steer)
- * belong on the user-text path. See attribution.ts for the per-provider hooks.
+ * belong on the user-text path.
  *
  * `tools: false` is for a harness that is not handed the Kanna tools, which
  * must not be told to call them. `coworkDir` is the folder of a cowork chat;
@@ -52,9 +51,8 @@ export const KANNA_VISUALIZATION_INSTRUCTIONS = [
  */
 export type KannaSystemInstructionOptions = { tools?: boolean; coworkDir?: string }
 
-export function buildKannaSystemInstructions(agentId: string, options?: KannaSystemInstructionOptions): string {
+export function buildKannaSystemInstructions(options?: KannaSystemInstructionOptions): string {
   return [
-    buildKannaAttributionInstructions(agentId),
     KANNA_CHAT_LINK_INSTRUCTIONS,
     ...(options?.tools === false ? [] : [KANNA_ORCHESTRATION_INSTRUCTIONS, KANNA_VISUALIZATION_INSTRUCTIONS]),
     ...(options?.coworkDir ? [`${buildCoworkRules().trim()}\n\nThis folder is \`${options.coworkDir}\`.`] : []),
@@ -62,6 +60,6 @@ export function buildKannaSystemInstructions(agentId: string, options?: KannaSys
 }
 
 /** Wrapped for the providers that have no system-prompt append hook (cursor, grok). */
-export function buildKannaSystemMessage(agentId: string, options?: KannaSystemInstructionOptions): string {
-  return `<system-message>${buildKannaSystemInstructions(agentId, options)}</system-message>`
+export function buildKannaSystemMessage(options?: KannaSystemInstructionOptions): string {
+  return `<system-message>${buildKannaSystemInstructions(options)}</system-message>`
 }

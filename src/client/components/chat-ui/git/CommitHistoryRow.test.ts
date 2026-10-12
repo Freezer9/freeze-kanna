@@ -11,7 +11,7 @@ const BASE_ENTRY: ChatBranchHistoryEntry = {
   authorName: "jakemor",
   authoredAt: new Date(Date.now() - 60_000).toISOString(),
   tags: [],
-  githubUrl: "https://github.com/acme/repo/commit/477b749",
+  commitUrl: "https://github.com/acme/repo/commit/477b749",
 }
 
 function render(entry: ChatBranchHistoryEntry) {
@@ -47,5 +47,12 @@ describe("CommitHistoryRow", () => {
 
   test("omits the badge when the commit has no checks", () => {
     expect(render(BASE_ENTRY)).not.toContain("checks passed")
+  })
+
+  test("names the forge it opens: GitHub, GitLab, or the host", () => {
+    expect(render(BASE_ENTRY)).toContain("Open commit 477b749 on GitHub")
+    expect(render({ ...BASE_ENTRY, commitUrl: "https://gitlab.com/acme/tools/repo/-/commit/477b749" })).toContain("on GitLab")
+    expect(render({ ...BASE_ENTRY, commitUrl: "https://gitlab.example.co.id/acme/repo/-/commit/477b749" })).toContain("on gitlab.example.co.id")
+    expect(render({ ...BASE_ENTRY, commitUrl: undefined })).not.toContain("Open commit")
   })
 })

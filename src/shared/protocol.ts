@@ -7,7 +7,6 @@ import type {
   ChatAttachment,
   ChatDiffSnapshot,
   ChatSnapshot,
-  DiffCommitMode,
   KeybindingsSnapshot,
   LlmProviderSnapshot,
   LocalProjectsSnapshot,
@@ -147,6 +146,10 @@ export type ClientCommand =
   | { type: "db.removeConnection"; id: string }
   | { type: "db.testConnection"; id: string }
   | { type: "db.listConnections" }
+  /** Read-only views of the configured Plane (Settings → Plane). Each answers with the type named in shared/plane.ts. `force` skips the server's short cache. */
+  | { type: "plane.listProjects"; force?: boolean }
+  | { type: "plane.getProjectBoard"; projectId: string; force?: boolean }
+  | { type: "plane.getWorkItem"; projectId: string; itemId: string }
   | { type: "db.pg.listDatabases"; id: string }
   | { type: "db.pg.listSchemas"; id: string; database?: string }
   | { type: "db.pg.listTables"; id: string; schema: string; database?: string }
@@ -167,7 +170,7 @@ export type ClientCommand =
   // move to another project mid-flow (notably across the "generate a message"
   // round-trip) — which would otherwise aim the commit at the wrong repo.
   | { type: "project.generateCommitMessage"; projectId: string; paths: string[] }
-  | { type: "project.commitDiffs"; projectId: string; paths: string[]; summary: string; description?: string; mode: DiffCommitMode }
+  | { type: "project.commitDiffs"; projectId: string; paths: string[]; summary: string; description?: string }
   | { type: "system.ping" }
   | { type: "fs.list"; path?: string; nearest?: boolean }
   | { type: "fs.mkdir"; path: string }

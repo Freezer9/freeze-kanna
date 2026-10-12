@@ -11,7 +11,7 @@ const entry: ChatBranchHistoryEntry = {
   authorName: "Jake",
   authoredAt: new Date(Date.now() - 3_600_000).toISOString(),
   tags: ["v2.0.0"],
-  githubUrl: "https://github.com/acme/repo/commit/abcdef1",
+  commitUrl: "https://github.com/acme/repo/commit/abcdef1",
   checks: { state: "success", passed: 3, total: 3 },
 }
 

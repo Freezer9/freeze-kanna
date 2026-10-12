@@ -1344,6 +1344,10 @@ export interface FsListResult {
 /** Default for `newProjectsDirectory` — expanded server-side at use time. */
 export const DEFAULT_NEW_PROJECTS_DIRECTORY = "~/Projects"
 
+/** Defaults for the self-hosted Plane the Tasks pages read (Settings → Plane). */
+export const DEFAULT_PLANE_BASE_URL = "https://workspace.innervatelab.com"
+export const DEFAULT_PLANE_WORKSPACE = "innervate"
+
 /** One repository from the signed-in user's GitHub account (via the local `gh` CLI). */
 export interface GitHubRepoSummary {
   /** e.g. "owner/repo". */
@@ -1459,6 +1463,11 @@ export interface AppSettingsSnapshot {
   installedTerminals: TerminalPreset[] | null
   /** PAT for GitHub Actions API (workflow runs, environments, secrets, variables). */
   githubActionsToken?: string
+  /** The Plane the Tasks pages read. Absent while it is the default. */
+  planeBaseUrl?: string
+  planeWorkspace?: string
+  /** Whether a Plane API key is saved. The key itself never leaves the server. */
+  planeApiKeySet?: boolean
   /** URL of the VS Code web server (code serve-web), including connection token if required. */
   vsCodeWebUrl?: string
   /** Saved database browser connections (PostgreSQL + Redis). */
@@ -1504,6 +1513,11 @@ export interface AppSettingsPatch {
   paneVisibility?: Partial<AppSettingsSnapshot["paneVisibility"]>
   defaultProvider?: DefaultProviderPreference
   githubActionsToken?: string
+  planeBaseUrl?: string
+  planeWorkspace?: string
+  /** Saves a new key; an empty string leaves the saved one as it is. */
+  planeApiKey?: string
+  clearPlaneApiKey?: boolean
   vsCodeWebUrl?: string
   dbConnections?: DbConnectionConfig[]
   providerDefaults?: {
@@ -2141,7 +2155,8 @@ export interface ChatBranchHistoryEntry {
   authorName?: string
   authoredAt: string
   tags: string[]
-  githubUrl?: string
+  /** The commit's page on its forge (GitHub or GitLab). Absent on a host whose URL scheme is unknown. */
+  commitUrl?: string
   checks?: ChatCommitChecks
 }
 
@@ -2361,8 +2376,6 @@ export type ChatSyncFailure = BranchActionFailure & {
 
 export type ChatSyncResult = ChatSyncSuccess | ChatSyncFailure
 
-export type DiffCommitMode = "commit_and_push" | "commit_only"
-
 export type ChatCheckoutBranchSuccess = BranchActionSuccess
 export type ChatCheckoutBranchFailure = BranchActionFailure
 export type ChatCheckoutBranchResult = ChatCheckoutBranchSuccess | ChatCheckoutBranchFailure
@@ -2389,8 +2402,6 @@ export type ChatMergeBranchFailure = BranchActionFailure
 export type ChatMergeBranchResult = ChatMergeBranchSuccess | ChatMergeBranchFailure
 
 export type DiffCommitSuccess = BranchActionSuccess & {
-  mode: DiffCommitMode
-  pushed: boolean
   /**
    * Selected paths that had stopped being changed by the time the commit ran,
    * so they were left out of it. Empty for the ordinary case.
@@ -2398,11 +2409,7 @@ export type DiffCommitSuccess = BranchActionSuccess & {
   skippedPaths?: string[]
 }
 
-export type DiffCommitFailure = BranchActionFailure & {
-  mode: DiffCommitMode
-  phase: "commit" | "push"
-  localCommitCreated?: boolean
-}
+export type DiffCommitFailure = BranchActionFailure
 
 export type DiffCommitResult = DiffCommitSuccess | DiffCommitFailure
 

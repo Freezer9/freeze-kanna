@@ -1,4 +1,4 @@
-import { BookText, Command, FlaskConical, Gauge, GitBranch, LaptopMinimal, MessageSquareQuote, ScrollText, Settings2, type LucideIcon } from "lucide-react"
+import { BookText, Command, FlaskConical, Gauge, GitBranch, LaptopMinimal, ListChecks, MessageSquareQuote, ScrollText, Settings2, type LucideIcon } from "lucide-react"
 import { macSetupAvailable } from "../../lib/macApp"
 
 /**
@@ -53,6 +53,12 @@ export const SETTINGS_SECTIONS = [
     label: "GitHub",
     icon: GitBranch as LucideIcon,
     subtitle: "Personal Access Token for the GitHub Actions widget.",
+  },
+  {
+    id: "plane",
+    label: "Plane",
+    icon: ListChecks as LucideIcon,
+    subtitle: "The self-hosted Plane the Tasks pages read, read-only.",
   },
   {
     id: "labs",
@@ -295,6 +301,26 @@ export const SETTINGS_ROWS = defineRows({
     title: "GitHub Personal Access Token",
     description: "PAT used by the GitHub Actions widget to fetch workflow runs, environments, secrets and variables.",
     keywords: ["pat", "token", "actions", "workflows", "environments", "secrets", "variables"],
+  },
+
+  // Plane
+  planeBaseUrl: {
+    sectionId: "plane" as const,
+    title: "Plane address",
+    description: "Where your self-hosted Plane is served, such as https://plane.example.com.",
+    keywords: ["tasks", "issues", "work items", "url", "host", "server"],
+  },
+  planeWorkspace: {
+    sectionId: "plane" as const,
+    title: "Plane workspace",
+    description: "The workspace slug in your Plane URLs: the part after the address, as in /my-workspace/projects.",
+    keywords: ["tasks", "slug", "organization"],
+  },
+  planeApiKey: {
+    sectionId: "plane" as const,
+    title: "Plane API key",
+    description: "A personal API token from Plane (Profile → API tokens). Kanna reads with it and never changes anything in Plane.",
+    keywords: ["tasks", "token", "key", "kanban", "timeline"],
   },
 
   // Labs

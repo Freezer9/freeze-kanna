@@ -141,7 +141,7 @@ export function sameDiffs(left: ChatDiffSnapshot | null | undefined, right: Chat
       && entry.description === other.description
       && entry.authorName === other.authorName
       && entry.authoredAt === other.authoredAt
-      && entry.githubUrl === other.githubUrl
+      && entry.commitUrl === other.commitUrl
       && entry.tags.length === other.tags.length
       && entry.tags.every((tag, tagIndex) => tag === other.tags[tagIndex])
   })

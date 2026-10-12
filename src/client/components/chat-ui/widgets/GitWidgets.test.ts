@@ -24,7 +24,7 @@ describe("GitWidgets", () => {
               authorName: "Kanna",
               authoredAt: new Date(Date.now() - 60_000).toISOString(),
               tags: ["v1.0.0"],
-              githubUrl: "https://github.com/acme/repo/commit/abc123",
+              commitUrl: "https://github.com/acme/repo/commit/abc123",
             }],
           },
         },
@@ -105,7 +105,7 @@ describe("GitWidgets", () => {
     expect(markup).not.toContain("Search branches")
     expect(markup).toContain("Pull")
     expect(markup).toContain("3")
-    expect(markup).toContain("Generate &amp; push to")
+    expect(markup).toContain("Generate &amp; commit to")
     // The message fields wait behind the pencil; the button generates one itself.
     expect(markup).toContain("Write commit message")
     expect(markup).not.toContain("Commit message\"")
@@ -237,7 +237,7 @@ describe("GitWidgets", () => {
       ">feature/checks<",
       "Show CI checks in cards",
       "1 file changed",
-      "Generate &amp; push to",
+      "Generate &amp; commit to",
       ">Commits<",
       "3 incoming commits",
       "Commit number 0<",
@@ -266,33 +266,12 @@ describe("GitWidgets", () => {
     expect(markup).not.toContain("files changed")
   })
 
-  test("labels the primary commit action for empty and filled messages", () => {
-    expect(getPrimaryCommitActionPrefix({
-      hasSummary: false,
-      isGenerating: false,
-      isCommitting: false,
-      isGeneratedCommitInFlight: false,
-      commitModeInFlight: null,
-      primaryCommitMode: "commit_and_push",
-    })).toBe("Generate & push to")
-
-    expect(getPrimaryCommitActionPrefix({
-      hasSummary: true,
-      isGenerating: false,
-      isCommitting: false,
-      isGeneratedCommitInFlight: false,
-      commitModeInFlight: null,
-      primaryCommitMode: "commit_and_push",
-    })).toBe("Commit & push to")
-
-    expect(getPrimaryCommitActionPrefix({
-      hasSummary: true,
-      isGenerating: false,
-      isCommitting: true,
-      isGeneratedCommitInFlight: true,
-      commitModeInFlight: "commit_and_push",
-      primaryCommitMode: "commit_and_push",
-    })).toBe("Pushing…")
+  test("labels the primary commit action as commit only, never push", () => {
+    const idle = { isGenerating: false, isCommitting: false, isGeneratedCommitInFlight: false }
+    expect(getPrimaryCommitActionPrefix({ ...idle, hasSummary: false })).toBe("Generate & commit to")
+    expect(getPrimaryCommitActionPrefix({ ...idle, hasSummary: true })).toBe("Commit to")
+    expect(getPrimaryCommitActionPrefix({ ...idle, hasSummary: true, isCommitting: true })).toBe("Committing…")
+    expect(getPrimaryCommitActionPrefix({ ...idle, hasSummary: false, isGenerating: true })).toBe("Generating…")
   })
 
   test("renders nothing before the first git snapshot", () => {
@@ -395,6 +374,81 @@ describe("GitWidgets", () => {
     // Open pull request sits with Merge in the Branch card's body, which a
     // static render leaves closed.
     expect(markup).not.toContain("Open pull request")
+  })
+
+  describe("by forge", () => {
+    function renderForge(diffs: Record<string, unknown>) {
+      return renderToStaticMarkup(createElement(
+        TooltipProvider,
+        null,
+        createElement(GitWidgets, {
+          projectId: "project-1",
+          socket: {} as never,
+          active: true,
+          diffs: {
+            status: "ready",
+            branchName: "main",
+            defaultBranchName: "main",
+            hasOriginRemote: true,
+            hasUpstream: true,
+            files: [],
+            ...diffs,
+          } as never,
+          editorLabel: "Cursor",
+          onOpenFile: () => {},
+          onOpenInFinder: () => {},
+          onDiscardFile: () => {},
+          onIgnoreFile: () => {},
+          onIgnoreFolder: () => {},
+          onCopyFilePath: () => {},
+          onCopyRelativePath: () => {},
+          onListBranches: async () => ({ recent: [], local: [], remote: [], pullRequests: [], pullRequestsStatus: "unavailable" }),
+          onCheckoutBranch: async () => {},
+          onCreateBranch: async () => {},
+          onGenerateCommitMessage: async () => ({ subject: "", body: "" }),
+          onCommit: async () => null,
+          onSyncWithRemote: async () => null,
+        } as never),
+      ))
+    }
+
+    const entry = (commitUrl: string) => ({
+      sha: "477b7490000000000000000000000000000000aa",
+      summary: "Slide the tab",
+      description: "",
+      authorName: "Jake",
+      authoredAt: new Date().toISOString(),
+      tags: [],
+      commitUrl,
+    })
+
+    test("a GitHub origin shows the Actions card and opens commits on GitHub", () => {
+      const markup = renderForge({
+        originRepoSlug: "acme/repo",
+        branchHistory: { entries: [entry("https://github.com/acme/repo/commit/477b749")] },
+      })
+      expect(markup).toContain("GitHub Actions")
+      expect(markup).toContain("on GitHub")
+    })
+
+    test("a GitLab origin has no GitHub Actions, no GitHub publish, and opens commits on GitLab", () => {
+      const markup = renderForge({
+        branchHistory: { entries: [entry("https://gitlab.com/acme/tools/repo/-/commit/477b749")] },
+      })
+      expect(markup).not.toContain("GitHub Actions")
+      expect(markup).not.toContain("Push to GitHub")
+      expect(markup).not.toContain("on GitHub")
+      expect(markup).toContain("Open commit 477b749 on GitLab")
+      // It is still a normal repo with a remote: syncing works as anywhere.
+      expect(markup).toContain("Fetch")
+    })
+
+    test("a self-hosted forge names the host, and one with no commit page has no link", () => {
+      const named = renderForge({ branchHistory: { entries: [entry("https://gitlab.example.co.id/acme/repo/-/commit/477b749")] } })
+      expect(named).toContain("on gitlab.example.co.id")
+      const unlinked = renderForge({ branchHistory: { entries: [{ ...entry(""), commitUrl: undefined }] } })
+      expect(unlinked).not.toContain("Open commit")
+    })
   })
 
   test("ignores new files whether untracked or staged, but never tracked files", () => {

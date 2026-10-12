@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, Eye, Search, GitBranch, GitBranchPlus, GitMerge, Github, GitPullRequest, History, LoaderCircle, Pencil, PenLine, RefreshCw, Sparkles, Upload } from "lucide-react"
+import { ArrowDown, ArrowUp, Check, Eye, Search, GitBranch, GitMerge, Github, GitPullRequest, History, LoaderCircle, Pencil, PenLine, RefreshCw, Sparkles, Upload } from "lucide-react"
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import type { KannaSocket } from "../../../app/socket"
 import type {
@@ -7,7 +7,6 @@ import type {
   ChatBranchListResult,
   ChatCommitDetails,
   ChatDiffSnapshot,
-  DiffCommitMode,
   DiffCommitResult,
   ChatMergeBranchResult,
   ChatMergePreviewResult,
@@ -20,7 +19,6 @@ import { isDiffPathChecked, useDiffCommitStore } from "../../../stores/diffCommi
 import { openViewer, useReviewedPath } from "../../../stores/viewerStore"
 import { useRightSidebarStore } from "../../../stores/rightSidebarStore"
 import { Button } from "../../ui/button"
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "../../ui/context-menu"
 import { Input } from "../../ui/input"
 import { Textarea } from "../../ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip"
@@ -115,7 +113,7 @@ interface GitWidgetsProps extends DiffFileActions {
   onGetGitHubPublishInfo: () => Promise<GitHubPublishInfo>
   onCheckGitHubRepoAvailability: (args: { owner: string; name: string }) => Promise<GitHubRepoAvailabilityResult>
   onSetupGitHub: (args: { owner: string; name: string; visibility: "public" | "private"; description: string }) => Promise<unknown>
-  onCommit: (args: { paths: string[]; summary: string; description: string; mode: DiffCommitMode }) => Promise<DiffCommitResult | null>
+  onCommit: (args: { paths: string[]; summary: string; description: string }) => Promise<DiffCommitResult | null>
   onSyncWithRemote: (action: "fetch" | "pull" | "push" | "publish") => Promise<unknown>
   /** A commit's files and committer, for History's hover card. */
   onReadCommit?: (sha: string) => Promise<ChatCommitDetails>
@@ -133,23 +131,15 @@ export function getPrimaryCommitActionPrefix(args: {
   isGenerating: boolean
   isCommitting: boolean
   isGeneratedCommitInFlight: boolean
-  commitModeInFlight: DiffCommitMode | null
-  primaryCommitMode: DiffCommitMode
 }) {
   if (args.hasSummary) {
-    if (args.isCommitting) {
-      if (args.isGeneratedCommitInFlight) {
-        return args.commitModeInFlight === "commit_only" ? "Committing…" : "Pushing…"
-      }
-      return args.commitModeInFlight === "commit_only" ? "Committing…" : "Committing & Pushing…"
-    }
-    return args.primaryCommitMode === "commit_only" ? "Commit to" : "Commit & push to"
+    return args.isCommitting ? "Committing…" : "Commit to"
   }
 
   if (args.isGenerating) {
     return "Generating…"
   }
-  return args.primaryCommitMode === "commit_only" ? "Generate & commit to" : "Generate & push to"
+  return args.isGeneratedCommitInFlight ? "Committing…" : "Generate & commit to"
 }
 
 /** The icon-only Fetch button's tooltip: when it last ran. */
@@ -217,7 +207,7 @@ function GitWidgetsImpl({
   }), [onOpenFile, onOpenInFinder, onDiscardFile, onIgnoreFile, onIgnoreFolder, onCopyFilePath, onCopyRelativePath])
   const hasChanges = diffs.files.length > 0
   const [isGenerating, setIsGenerating] = useState(false)
-  const [commitModeInFlight, setCommitModeInFlight] = useState<DiffCommitMode | null>(null)
+  const [isCommitting, setIsCommitting] = useState(false)
   const [isGeneratedCommitInFlight, setIsGeneratedCommitInFlight] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
   // The merge dialog belongs to the footer, which shows without the picker,
@@ -293,7 +283,6 @@ function GitWidgetsImpl({
   const reviewLabel = allSelected ? "Review all" : someSelected ? `Review ${selectedCount}` : "Review"
   const trimmedSummary = summary.trim()
   const hasSummary = trimmedSummary.length > 0
-  const isCommitting = commitModeInFlight !== null
   const isBusy = isGenerating || isCommitting
   const branchHistory = diffs.branchHistory?.entries ?? []
   const visibleHistory = visibleHistoryEntries(branchHistory, showAllHistory)
@@ -330,37 +319,33 @@ function GitWidgetsImpl({
     && selectedCount > 0
     && hasSummary
     && !isBusy
-  const primaryCommitMode: DiffCommitMode = hasRemoteOrigin ? "commit_and_push" : "commit_only"
   const resolvedBranchName = diffs.branchName ?? "current branch"
   const commitButtonState = hasSummary
-    ? (isCommitting ? `committing:${commitModeInFlight}:${isGeneratedCommitInFlight}` : "commit")
+    ? (isCommitting ? `committing:${isGeneratedCommitInFlight}` : "commit")
     : (isGenerating ? "generating" : "generate")
   const primaryCommitActionPrefix = getPrimaryCommitActionPrefix({
     hasSummary,
     isGenerating,
     isCommitting,
     isGeneratedCommitInFlight,
-    commitModeInFlight,
-    primaryCommitMode,
   })
 
-  async function handleCommit(mode: DiffCommitMode) {
+  async function handleCommit() {
     if (!canCommit) return
-    setCommitModeInFlight(mode)
+    setIsCommitting(true)
     try {
       const result = await onCommit({
         paths: selectedPaths,
         summary: trimmedSummary,
         description: description.trim(),
-        mode,
       })
-      if (result?.ok || result?.localCommitCreated) {
+      if (result?.ok) {
         if (projectId) {
           clearCommitDraft(projectId)
         }
       }
     } finally {
-      setCommitModeInFlight(null)
+      setIsCommitting(false)
     }
   }
 
@@ -380,7 +365,7 @@ function GitWidgetsImpl({
     }
   }
 
-  async function handleGenerateAndCommit(mode: DiffCommitMode) {
+  async function handleGenerateAndCommit() {
     if (!canGenerate) return
     setIsGenerating(true)
     try {
@@ -399,14 +384,13 @@ function GitWidgetsImpl({
 
       setIsGenerating(false)
       setIsGeneratedCommitInFlight(true)
-      setCommitModeInFlight(mode)
+      setIsCommitting(true)
       const commitResult = await onCommit({
         paths: selectedPaths,
         summary: generatedSummary,
         description: generatedDescription,
-        mode,
       })
-      if (commitResult?.ok || commitResult?.localCommitCreated) {
+      if (commitResult?.ok) {
         if (projectId) {
           clearCommitDraft(projectId)
         }
@@ -414,7 +398,7 @@ function GitWidgetsImpl({
     } finally {
       setIsGenerating(false)
       setIsGeneratedCommitInFlight(false)
-      setCommitModeInFlight(null)
+      setIsCommitting(false)
     }
   }
 
@@ -424,10 +408,10 @@ function GitWidgetsImpl({
     }
     event.preventDefault()
     if (hasSummary) {
-      void handleCommit(primaryCommitMode)
+      void handleCommit()
       return
     }
-    void handleGenerateAndCommit(primaryCommitMode)
+    void handleGenerateAndCommit()
   }
 
   function openMergeModal() {
@@ -602,60 +586,39 @@ function GitWidgetsImpl({
           the rule between them runs the full height, so each half's hover
           fill meets it edge to edge. */}
       <div className="flex h-full min-w-0 flex-1 items-stretch">
-        <ContextMenu>
-          <ContextMenuTrigger asChild>
-            <button
-              type="button"
-              disabled={hasSummary ? !canCommit : !canGenerate}
-              onClick={() => {
-                if (hasSummary) {
-                  void handleCommit(primaryCommitMode)
-                  return
-                }
-                void handleGenerateAndCommit(primaryCommitMode)
-              }}
-              className="flex h-full min-w-0 flex-1 items-center justify-center px-4 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:text-foreground/50"
-            >
-              {/* Cross-fades per state: the label changes width and wording
-                  while you watch it, and a hard swap reads as a flicker. */}
-              <SwapIn swapKey={commitButtonState} className="min-w-0 gap-1.5">
-                {hasSummary ? (
-                  isCommitting ? (
-                    <LoaderCircle strokeWidth={2.5} className="size-3 shrink-0 animate-spin" />
-                  ) : primaryCommitMode === "commit_and_push" ? diffs.hasUpstream ? (
-                    <Upload strokeWidth={2.5} className="size-3 shrink-0" />
-                  ) : (
-                    <GitBranchPlus strokeWidth={2.5} className="size-3 shrink-0" />
-                  ) : (
-                    <Check strokeWidth={2.5} className="size-3 shrink-0" />
-                  )
-                ) : isGenerating ? (
-                  <LoaderCircle strokeWidth={2.5} className="size-3 shrink-0 animate-spin" />
-                ) : (
-                  <PenLine strokeWidth={2.5} className="size-3 shrink-0" />
-                )}
-                <span className="min-w-0 truncate text-left">
-                  {isGenerating || isCommitting
-                    ? primaryCommitActionPrefix
-                    : <>{primaryCommitActionPrefix} <GitBranch strokeWidth={2.5} className="mr-[4.5px] ml-0.5 inline size-3 " />{resolvedBranchName}</>}
-                </span>
-              </SwapIn>
-            </button>
-          </ContextMenuTrigger>
-          {diffs.hasUpstream ? (
-            <ContextMenuContent>
-              <ContextMenuItem
-                disabled={!hasSummary || !canCommit}
-                onSelect={(event) => {
-                  event.stopPropagation()
-                  void handleCommit("commit_only")
-                }}
-              >
-                Commit Only
-              </ContextMenuItem>
-            </ContextMenuContent>
-          ) : null}
-        </ContextMenu>
+        <button
+          type="button"
+          disabled={hasSummary ? !canCommit : !canGenerate}
+          onClick={() => {
+            if (hasSummary) {
+              void handleCommit()
+              return
+            }
+            void handleGenerateAndCommit()
+          }}
+          className="flex h-full min-w-0 flex-1 items-center justify-center px-4 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:text-foreground/50"
+        >
+          {/* Cross-fades per state: the label changes width and wording
+              while you watch it, and a hard swap reads as a flicker. */}
+          <SwapIn swapKey={commitButtonState} className="min-w-0 gap-1.5">
+            {hasSummary ? (
+              isCommitting ? (
+                <LoaderCircle strokeWidth={2.5} className="size-3 shrink-0 animate-spin" />
+              ) : (
+                <Check strokeWidth={2.5} className="size-3 shrink-0" />
+              )
+            ) : isGenerating ? (
+              <LoaderCircle strokeWidth={2.5} className="size-3 shrink-0 animate-spin" />
+            ) : (
+              <PenLine strokeWidth={2.5} className="size-3 shrink-0" />
+            )}
+            <span className="min-w-0 truncate text-left">
+              {isGenerating || isCommitting
+                ? primaryCommitActionPrefix
+                : <>{primaryCommitActionPrefix} <GitBranch strokeWidth={2.5} className="mr-[4.5px] ml-0.5 inline size-3 " />{resolvedBranchName}</>}
+            </span>
+          </SwapIn>
+        </button>
         <Tooltip delayDuration={0}>
           <TooltipTrigger asChild>
             <button
@@ -706,6 +669,26 @@ function GitWidgetsImpl({
   // then the commits, ↑ on the ones not pushed. So the Branch header's ↓ and
   // ↑ counts each stand over the rows they would move.
   const hasIncoming = isPublishedBranch && behindCount > 0
+  // Commit and push are separate steps: committing never pushes, so the
+  // commits it leaves behind are pushed from here (or the Branch header).
+  const pushCommitsAction = isPublishedBranch && aheadCount > 0 ? (
+    <Tooltip delayDuration={0}>
+      <TooltipTrigger asChild>
+        <Button
+          variant="default"
+          size="sm"
+          aria-label={`Push ${aheadCount} ${aheadCount === 1 ? "commit" : "commits"}`}
+          onClick={() => void handleSync("push")}
+          disabled={isSyncing}
+          className="h-6 gap-1 px-1.5 text-xs"
+        >
+          {isSyncing ? <LoaderCircle className="size-3.5 animate-spin" /> : <ArrowUp className="size-3.5" />}
+          <span>Push</span>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Push {aheadCount} {aheadCount === 1 ? "commit" : "commits"}</TooltipContent>
+    </Tooltip>
+  ) : null
   const commitList = (
     <>
       <WidgetList listRef={historyListRef}>
@@ -972,6 +955,7 @@ function GitWidgetsImpl({
           // Not the length: that is the server's cap (25) on any real repo.
           // What is worth a glance is what hasn't reached the remote yet.
           count={isPublishedBranch && aheadCount > 0 ? `${aheadCount} unpushed` : undefined}
+          actions={pushCommitsAction}
           expanded={historyExpanded}
           onToggle={() => setHistoryExpanded(!historyExpanded)}
         >
@@ -993,12 +977,14 @@ function GitWidgetsImpl({
         onCheckGitHubRepoAvailability={onCheckGitHubRepoAvailability}
         onPublish={onSetupGitHub}
       />
-      <GitHubActionsWidget
-        projectId={projectId}
-        repoSlug={diffs.originRepoSlug}
-        socket={socket}
-        active={active}
-      />
+      {diffs.originRepoSlug ? (
+        <GitHubActionsWidget
+          projectId={projectId}
+          repoSlug={diffs.originRepoSlug}
+          socket={socket}
+          active={active}
+        />
+      ) : null}
     </>
   )
 }

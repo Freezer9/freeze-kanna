@@ -113,6 +113,43 @@ export function getRepoUrlLabel(repoUrl: string | undefined | null): string {
   }
 }
 
+export type RepoForge = "github" | "gitlab" | "other"
+
+export interface RepoForgeInfo {
+  forge: RepoForge
+  /** Bare, lowercase hostname. */
+  host: string
+  /** Same page as `buildRepoBrowseUrl`: `https://host/group/…/repo`, no credentials. */
+  webUrl: string
+}
+
+/**
+ * Which forge an `origin` remote lives on. GitLab covers gitlab.com and
+ * self-hosted hosts named `gitlab.*`; any other host is "other" rather than a
+ * guess, since its API and URL shapes are unknown. Null when the remote has no
+ * browsable host (a local path).
+ */
+export function detectRepoForge(remoteUrl: string | undefined | null): RepoForgeInfo | null {
+  const target = buildRepoBrowseUrl(remoteUrl)
+  if (!target) return null
+  const host = target.host.toLowerCase().replace(/^www\./u, "")
+  const forge: RepoForge = host === "github.com"
+    ? "github"
+    : host === "gitlab.com" || host.startsWith("gitlab.")
+      ? "gitlab"
+      : "other"
+  return { forge, host, webUrl: target.url }
+}
+
+/** The page for one commit, on the forges whose URL scheme is known. */
+export function buildCommitWebUrl(remoteUrl: string | undefined | null, sha: string): string | undefined {
+  const info = detectRepoForge(remoteUrl)
+  if (!info) return undefined
+  if (info.forge === "github") return `${info.webUrl}/commit/${sha}`
+  if (info.forge === "gitlab") return `${info.webUrl}/-/commit/${sha}`
+  return undefined
+}
+
 /**
  * Normalize a git repo URL to HTTPS format for cloning.
  */

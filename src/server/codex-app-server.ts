@@ -12,7 +12,6 @@ import type {
 } from "../shared/types"
 import type { HarnessEvent, HarnessToolRequest, HarnessTurn } from "./harness-types"
 import { appendSystemMessageBlock, buildSkillSystemMessage } from "./harness-skills"
-import { buildKannaAgentId } from "./attribution"
 import { buildKannaSystemInstructions } from "./harness-instructions"
 import { AsyncQueue } from "./async-queue"
 import type { SubagentActivityUpdate } from "./background-tasks"
@@ -1112,7 +1111,7 @@ export class CodexAppServerManager {
             // Codex's instruction channel is per-turn, not per-session: this is
             // re-sent every turn by design. It appends to the built-in
             // developer message rather than replacing it.
-            developer_instructions: buildKannaSystemInstructions(buildKannaAgentId("codex", args.model), { coworkDir: args.coworkDir }),
+            developer_instructions: buildKannaSystemInstructions({ coworkDir: args.coworkDir }),
           },
         },
       } satisfies TurnStartParams)

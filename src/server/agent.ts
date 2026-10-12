@@ -57,10 +57,6 @@ import {
   scanGrokSkills,
   type SkillReference,
 } from "./harness-skills"
-import {
-  buildKannaAgentCorrection,
-  buildKannaAgentId,
-} from "./attribution"
 import path from "node:path"
 import { COWORK_MEMORY_DIR } from "./coworks"
 import { buildKannaSystemInstructions, buildKannaSystemMessage } from "./harness-instructions"
@@ -223,13 +219,6 @@ interface ClaudeSessionState {
   session: ClaudeSessionHandle
   localPath: string
   model: string
-  /**
-   * The agent id baked into this session's system-prompt append. Frozen at
-   * query() time — unlike `model`, which setModel() updates in place — so a
-   * mismatch against the turn's model is exactly the drift the per-turn
-   * correction exists to cover.
-   */
-  promptAgentId: string
   effort?: string
   serviceTier?: "fast"
   planMode: boolean
@@ -993,7 +982,7 @@ async function startClaudeSession(args: {
       systemPrompt: {
         type: "preset",
         preset: "claude_code",
-        append: buildKannaSystemInstructions(buildKannaAgentId("claude", args.model), { coworkDir: args.coworkDir }),
+        append: buildKannaSystemInstructions({ coworkDir: args.coworkDir }),
       },
       // fastMode must go through the flag-settings layer: the CLI only allows
       // fast mode in Agent SDK sessions when flagSettings.fastMode is true,
@@ -2127,7 +2116,7 @@ export class AgentCoordinator {
       // so Kanna's session instructions ride the user-text path instead.
       cursorContent = appendSystemMessageBlock(
         cursorContent,
-        buildKannaSystemMessage(buildKannaAgentId("cursor", args.model), { coworkDir })
+        buildKannaSystemMessage({ coworkDir })
       )
       // Cursor cannot fork (see canForkChat), so a turn always resumes its own session.
       turn = await this.cursorManager.startTurn({
@@ -2143,7 +2132,7 @@ export class AgentCoordinator {
       grokContent = appendSystemMessageBlock(
         grokContent,
         // Grok is not handed the Kanna tools, so it is not told about them.
-        buildKannaSystemMessage(buildKannaAgentId("grok", args.model), { tools: false, coworkDir }),
+        buildKannaSystemMessage({ tools: false, coworkDir }),
       )
       turn = await this.grokManager.startTurn({
         cwd: project.localPath,
@@ -2257,16 +2246,8 @@ export class AgentCoordinator {
         contentPreview: wireContent.slice(0, 160),
         pendingPromptSeqs: session.pendingPrompts.map((prompt) => prompt.seq),
       })
-      // setModel() swaps the model on the live session without restarting it,
-      // so the agent id in the session prompt can be stale. Re-state it on the
-      // turn text (wire-only — the transcript stores args.content) from the
-      // drift onward.
-      const claudeAgentId = buildKannaAgentId("claude", args.model)
-      const claudePrompt = buildPromptText(wireContent, args.attachments)
       await session.session.sendPrompt(
-        session.promptAgentId === claudeAgentId
-          ? claudePrompt
-          : appendSystemMessageBlock(claudePrompt, buildKannaAgentCorrection(claudeAgentId)),
+        buildPromptText(wireContent, args.attachments),
         promptId,
       )
       return
@@ -2330,7 +2311,6 @@ export class AgentCoordinator {
         session: started,
         localPath: args.localPath,
         model: args.model,
-        promptAgentId: buildKannaAgentId("claude", args.model),
         effort: args.effort,
         serviceTier: args.serviceTier,
         planMode: args.planMode,

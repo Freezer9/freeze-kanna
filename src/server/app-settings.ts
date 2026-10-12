@@ -18,6 +18,8 @@ import {
 } from "../shared/provider-preferences"
 import {
   DEFAULT_NEW_PROJECTS_DIRECTORY,
+  DEFAULT_PLANE_BASE_URL,
+  DEFAULT_PLANE_WORKSPACE,
   type AppSettingsPatch,
   type AppSettingsSnapshot,
   type AppThemePreference,
@@ -73,13 +75,18 @@ interface AppSettingsFile {
   setupCompleted?: unknown
   setupDismissed?: unknown
   githubActionsToken?: unknown
+  planeBaseUrl?: unknown
+  planeWorkspace?: unknown
+  planeApiKey?: unknown
   vsCodeWebUrl?: unknown
   dbConnections?: unknown
 }
 
 // devbox and the installed-app lists are server-runtime facts, not settings state.
-interface AppSettingsState extends Omit<AppSettingsSnapshot, "devbox" | "installedEditors" | "installedTerminals"> {
+interface AppSettingsState extends Omit<AppSettingsSnapshot, "devbox" | "installedEditors" | "installedTerminals" | "planeApiKeySet"> {
   analyticsUserId: string
+  /** Kept here and in the file, never in a snapshot: it is a secret. */
+  planeApiKey?: string
 }
 
 interface SnapshotExtras {
@@ -201,6 +208,9 @@ function toFilePayload(state: AppSettingsState) {
     setupCompleted: state.setupCompleted,
     setupDismissed: state.setupDismissed,
     ...(state.githubActionsToken ? { githubActionsToken: state.githubActionsToken } : {}),
+    ...(state.planeBaseUrl ? { planeBaseUrl: state.planeBaseUrl } : {}),
+    ...(state.planeWorkspace ? { planeWorkspace: state.planeWorkspace } : {}),
+    ...(state.planeApiKey ? { planeApiKey: state.planeApiKey } : {}),
     ...(state.vsCodeWebUrl ? { vsCodeWebUrl: state.vsCodeWebUrl } : {}),
     ...(state.dbConnections?.length ? { dbConnections: state.dbConnections } : {}),
   }
@@ -238,9 +248,51 @@ function toSnapshot(
     warning: state.warning,
     filePathDisplay: state.filePathDisplay,
     ...(state.githubActionsToken ? { githubActionsToken: state.githubActionsToken } : {}),
+    ...(state.planeBaseUrl ? { planeBaseUrl: state.planeBaseUrl } : {}),
+    ...(state.planeWorkspace ? { planeWorkspace: state.planeWorkspace } : {}),
+    ...(state.planeApiKey ? { planeApiKeySet: true } : {}),
     ...(state.vsCodeWebUrl ? { vsCodeWebUrl: state.vsCodeWebUrl } : {}),
     ...(state.dbConnections?.length ? { dbConnections: state.dbConnections } : {}),
   }
+}
+
+/** The Plane address, kept only when it is not the default; a bad value falls back to the default with a warning. */
+function normalizePlaneBaseUrl(value: unknown, warnings: string[]): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined
+  if (typeof value !== "string") {
+    warnings.push("planeBaseUrl must be a string")
+    return undefined
+  }
+  const trimmed = value.trim()
+  if (!trimmed) return undefined
+  let url: URL
+  try {
+    url = new URL(trimmed)
+  } catch {
+    warnings.push("planeBaseUrl must be a URL")
+    return undefined
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    warnings.push("planeBaseUrl must start with http:// or https://")
+    return undefined
+  }
+  const normalized = `${url.origin}${url.pathname.replace(/\/+$/, "")}`
+  return normalized === DEFAULT_PLANE_BASE_URL ? undefined : normalized
+}
+
+function normalizePlaneWorkspace(value: unknown, warnings: string[]): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined
+  if (typeof value !== "string") {
+    warnings.push("planeWorkspace must be a string")
+    return undefined
+  }
+  const trimmed = value.trim()
+  if (!trimmed) return undefined
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(trimmed)) {
+    warnings.push("planeWorkspace must be a workspace slug")
+    return undefined
+  }
+  return trimmed === DEFAULT_PLANE_WORKSPACE ? undefined : trimmed
 }
 
 function normalizeAppSettings(
@@ -277,6 +329,9 @@ function normalizeAppSettings(
   if (source?.newSidebarEnabled !== undefined && typeof source.newSidebarEnabled !== "boolean") {
     warnings.push("newSidebarEnabled must be a boolean")
   }
+
+  const planeBaseUrl = normalizePlaneBaseUrl(source?.planeBaseUrl, warnings)
+  const planeWorkspace = normalizePlaneWorkspace(source?.planeWorkspace, warnings)
 
   const rawNewProjectsDirectory = typeof source?.newProjectsDirectory === "string"
     ? source.newProjectsDirectory.trim()
@@ -330,6 +385,9 @@ function normalizeAppSettings(
     setupCompleted: source?.setupCompleted === true,
     setupDismissed: source?.setupDismissed === true,
     ...(typeof source?.githubActionsToken === "string" && source.githubActionsToken ? { githubActionsToken: source.githubActionsToken } : {}),
+    ...(planeBaseUrl ? { planeBaseUrl } : {}),
+    ...(planeWorkspace ? { planeWorkspace } : {}),
+    ...(typeof source?.planeApiKey === "string" && source.planeApiKey.trim() ? { planeApiKey: source.planeApiKey.trim() } : {}),
     ...(typeof source?.vsCodeWebUrl === "string" && source.vsCodeWebUrl ? { vsCodeWebUrl: source.vsCodeWebUrl } : {}),
     ...(Array.isArray(source?.dbConnections) && source.dbConnections.length ? { dbConnections: source.dbConnections as import("../shared/types").DbConnectionConfig[] } : {}),
     warning: null,
@@ -375,15 +433,24 @@ function toComparablePayload(source: AppSettingsFile) {
     setupCompleted: source.setupCompleted,
     setupDismissed: source.setupDismissed,
     githubActionsToken: source.githubActionsToken,
+    planeBaseUrl: source.planeBaseUrl,
+    planeWorkspace: source.planeWorkspace,
+    planeApiKey: source.planeApiKey,
     vsCodeWebUrl: source.vsCodeWebUrl,
     dbConnections: source.dbConnections,
   }
 }
 
 function applyPatch(state: AppSettingsState, patch: AppSettingsPatch): AppSettingsState {
+  const { planeApiKey, clearPlaneApiKey, ...rest } = patch
+  const file = toFilePayload(state) as Record<string, unknown>
+  // An empty key in a patch is "unchanged", so the settings page can save the
+  // address without sending the key back; clearing is its own, explicit flag.
+  if (clearPlaneApiKey) delete file.planeApiKey
+  else if (planeApiKey?.trim()) file.planeApiKey = planeApiKey.trim()
   return normalizeAppSettings({
-    ...toFilePayload(state),
-    ...patch,
+    ...file,
+    ...rest,
     terminal: {
       ...state.terminal,
       ...patch.terminal,
@@ -484,6 +551,15 @@ export class AppSettingsManager {
 
   getState() {
     return this.state
+  }
+
+  /** What the Plane client needs, secret included. Server-side only. */
+  getPlaneConfig() {
+    return {
+      baseUrl: this.state.planeBaseUrl ?? DEFAULT_PLANE_BASE_URL,
+      workspace: this.state.planeWorkspace ?? DEFAULT_PLANE_WORKSPACE,
+      apiKey: this.state.planeApiKey ?? "",
+    }
   }
 
   onChange(listener: (snapshot: AppSettingsSnapshot) => void) {

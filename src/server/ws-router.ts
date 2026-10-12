@@ -13,6 +13,7 @@ import { NoopAnalyticsReporter } from "./analytics"
 import type { AppSettingsManager } from "./app-settings"
 import type { DiscoveredProject } from "./discovery"
 import { createCoworkFolder, deleteCoworkFolder } from "./coworks"
+import { isPlaneId, PlaneError, type PlaneService } from "./plane"
 import { DiffStore } from "./diff-store"
 import { EventStore } from "./event-store"
 import { openExternal } from "./external-open"
@@ -123,6 +124,8 @@ interface CreateWsRouterArgs {
   refreshDiscovery: () => Promise<DiscoveredProject[]>
   /** Where cowork folders are made and may be deleted. Defaults to ~/Coworks; tests point it elsewhere. */
   coworksRoot?: string
+  /** Read-only access to the configured Plane (the Tasks pages). */
+  plane?: PlaneService
   /** Re-probe which editors and terminals are installed; results reach clients via app-settings. */
   refreshInstalledApps?: () => void
   getDiscoveredProjects: () => DiscoveredProject[]
@@ -252,6 +255,7 @@ export function createWsRouter({
   llmProvider,
   refreshDiscovery,
   coworksRoot,
+  plane,
   refreshInstalledApps,
   getDiscoveredProjects,
   machineDisplayName,
@@ -1059,6 +1063,16 @@ export function createWsRouter({
     if (outcome.changed) await broadcastChatChange(outcome.changed)
   }
 
+  function requirePlane(): PlaneService {
+    if (!plane) throw new PlaneError("Plane is not available on this server")
+    return plane
+  }
+
+  /** Ids go into a URL path, so anything that is not a UUID is refused before one is built. */
+  function requirePlaneId(value: unknown) {
+    if (!isPlaneId(value)) throw new PlaneError("That is not a Plane id")
+  }
+
   function broadcastError(message: string) {
     for (const ws of sockets) {
       send(ws, {
@@ -1633,6 +1647,24 @@ export function createWsRouter({
           send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: status })
           return
         }
+        case "plane.listProjects": {
+          const result = await requirePlane().listProjects(command.force)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result })
+          return
+        }
+        case "plane.getProjectBoard": {
+          requirePlaneId(command.projectId)
+          const result = await requirePlane().getProjectBoard(command.projectId, command.force)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result })
+          return
+        }
+        case "plane.getWorkItem": {
+          requirePlaneId(command.projectId)
+          requirePlaneId(command.itemId)
+          const result = await requirePlane().getWorkItem(command.projectId, command.itemId)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result })
+          return
+        }
         case "db.listConnections": {
           send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: getConnectionStatuses() })
           return
@@ -2058,7 +2090,6 @@ export function createWsRouter({
               paths: command.paths,
               summary: command.summary,
               description: command.description,
-              mode: command.mode,
             })
             return { result, changed: result.snapshotChanged }
           })

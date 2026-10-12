@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from "node:f
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { appendGitIgnoreEntry, DiffStore, extractGitHubRepoSlug, fetchGitHubPullRequests, probeWorkingTree, resolveWorkingTreeLocation } from "./diff-store"
-import { KANNA_COMMIT_FOOTER, KANNA_COMMIT_TRAILER } from "./attribution"
 
 async function run(command: string[], cwd: string) {
   const process = Bun.spawn(command, {
@@ -224,7 +223,6 @@ describe("DiffStore", () => {
       paths: ["app.txt"],
       summary: "Update app",
       description: "Only app changes",
-      mode: "commit_only",
     })
 
     const snapshot = store.getProjectSnapshot("project-1")
@@ -233,10 +231,10 @@ describe("DiffStore", () => {
     expect(snapshot.files[0]?.path).toBe("notes.txt")
 
     const lastMessage = (await run(["git", "log", "-1", "--pretty=%B"], repoRoot)).trim()
-    expect(lastMessage).toBe(`Update app\n\nOnly app changes\n\n${KANNA_COMMIT_FOOTER}\n\n${KANNA_COMMIT_TRAILER}`)
+    expect(lastMessage).toBe("Update app\n\nOnly app changes")
   })
 
-  test("does not duplicate Kanna attribution the author already typed", async () => {
+  test("commits the message exactly as typed, with no Kanna footer or trailer", async () => {
     const repoRoot = await createRepo()
     await writeFile(path.join(repoRoot, "app.txt"), "changed\n")
 
@@ -249,33 +247,12 @@ describe("DiffStore", () => {
       projectPath: repoRoot,
       paths: ["app.txt"],
       summary: "Update app",
-      description: `Body text\n\n${KANNA_COMMIT_FOOTER}\n\n${KANNA_COMMIT_TRAILER}`,
-      mode: "commit_only",
+      description: "Body text",
     })
 
     const lastMessage = (await run(["git", "log", "-1", "--pretty=%B"], repoRoot)).trim()
-    expect(lastMessage).toBe(`Update app\n\nBody text\n\n${KANNA_COMMIT_FOOTER}\n\n${KANNA_COMMIT_TRAILER}`)
-  })
-
-  test("adds only the attribution the author is missing", async () => {
-    const repoRoot = await createRepo()
-    await writeFile(path.join(repoRoot, "app.txt"), "changed\n")
-
-    const store = new DiffStore(repoRoot)
-    await store.initialize()
-    await store.refreshSnapshot("project-1", repoRoot)
-
-    await store.commitFiles({
-      projectId: "project-1",
-      projectPath: repoRoot,
-      paths: ["app.txt"],
-      summary: "Update app",
-      description: `Body text\n\n${KANNA_COMMIT_FOOTER}`,
-      mode: "commit_only",
-    })
-
-    const lastMessage = (await run(["git", "log", "-1", "--pretty=%B"], repoRoot)).trim()
-    expect(lastMessage).toBe(`Update app\n\nBody text\n\n${KANNA_COMMIT_FOOTER}\n\n${KANNA_COMMIT_TRAILER}`)
+    expect(lastMessage).toBe("Update app\n\nBody text")
+    expect(lastMessage).not.toContain("kanna.sh")
   })
 
   test("commits a deletion that is already staged (e.g. an agent ran git rm)", async () => {
@@ -299,12 +276,10 @@ describe("DiffStore", () => {
       projectPath: repoRoot,
       paths: ["app.txt", "gone.txt"],
       summary: "Commit staged deletion",
-      mode: "commit_only",
     })
 
     expect(result).toMatchObject({
       ok: true,
-      mode: "commit_only",
     })
     expect((await run(["git", "log", "-1", "--pretty=%s"], repoRoot)).trim()).toBe("Commit staged deletion")
     expect((await run(["git", "status", "--porcelain"], repoRoot)).trim()).toBe("")
@@ -338,12 +313,10 @@ describe("DiffStore", () => {
       projectPath: repoRoot,
       paths: ["app.txt", "notes.txt"],
       summary: "Update app",
-      mode: "commit_only",
     })
 
     expect(result).toMatchObject({
       ok: true,
-      mode: "commit_only",
       skippedPaths: ["notes.txt"],
     })
     expect((await run(["git", "log", "-1", "--pretty=%s"], repoRoot)).trim()).toBe("Update app")
@@ -372,11 +345,10 @@ describe("DiffStore", () => {
       projectPath: repoRoot,
       paths: ["app.txt"],
       summary: "Update app",
-      mode: "commit_only",
     })).rejects.toThrow("Nothing to commit: app.txt is no longer changed.")
   })
 
-  test("commit_and_push publishes an unpublished branch", async () => {
+  test("commit never pushes, even when origin is configured", async () => {
     const repoRoot = await createRepo()
     const remoteRoot = await createBareRemote()
     tempDirs.push(repoRoot, remoteRoot)
@@ -384,7 +356,7 @@ describe("DiffStore", () => {
     await writeFile(path.join(repoRoot, "app.txt"), "base\n", "utf8")
     await run(["git", "add", "."], repoRoot)
     await run(["git", "commit", "-m", "init"], repoRoot)
-    await run(["git", "switch", "-c", "feature/publish-me"], repoRoot)
+    await run(["git", "switch", "-c", "feature/stay-local"], repoRoot)
     await writeFile(path.join(repoRoot, "app.txt"), "changed\n", "utf8")
 
     const store = new DiffStore(repoRoot)
@@ -395,44 +367,12 @@ describe("DiffStore", () => {
       projectId: "project-1",
       projectPath: repoRoot,
       paths: ["app.txt"],
-      summary: "Publish branch",
-      mode: "commit_and_push",
+      summary: "Local commit",
     })
 
-    expect(result).toMatchObject({
-      ok: true,
-      mode: "commit_and_push",
-      pushed: true,
-    })
-    expect((await run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], repoRoot)).trim()).toBe("origin/feature/publish-me")
-  })
-
-  test("commit_and_push degrades to a local commit when origin is missing", async () => {
-    const repoRoot = await createRepo()
-    tempDirs.push(repoRoot)
-    await writeFile(path.join(repoRoot, "app.txt"), "base\n", "utf8")
-    await run(["git", "add", "."], repoRoot)
-    await run(["git", "commit", "-m", "init"], repoRoot)
-    await writeFile(path.join(repoRoot, "app.txt"), "changed\n", "utf8")
-
-    const store = new DiffStore(repoRoot)
-    await store.initialize()
-    await store.refreshSnapshot("project-1", repoRoot)
-
-    const result = await store.commitFiles({
-      projectId: "project-1",
-      projectPath: repoRoot,
-      paths: ["app.txt"],
-      summary: "Local only",
-      mode: "commit_and_push",
-    })
-
-    expect(result).toMatchObject({
-      ok: true,
-      mode: "commit_and_push",
-      pushed: false,
-    })
-    expect((await run(["git", "log", "-1", "--pretty=%s"], repoRoot)).trim()).toBe("Local only")
+    expect(result).toMatchObject({ ok: true })
+    expect((await run(["git", "log", "-1", "--pretty=%s"], repoRoot)).trim()).toBe("Local commit")
+    expect((await run(["git", "ls-remote", "--heads", remoteRoot], repoRoot)).trim()).toBe("")
   })
 
   test("commits tracked files inside newly ignored directories", async () => {
@@ -455,14 +395,9 @@ describe("DiffStore", () => {
       projectPath: repoRoot,
       paths: ["build/.wrangler/state.sqlite"],
       summary: "Commit tracked ignored file",
-      mode: "commit_only",
     })
 
-    expect(result).toMatchObject({
-      ok: true,
-      mode: "commit_only",
-      pushed: false,
-    })
+    expect(result).toMatchObject({ ok: true })
     expect((await run(["git", "log", "-1", "--pretty=%s"], repoRoot)).trim()).toBe("Commit tracked ignored file")
 
     const snapshot = store.getProjectSnapshot("project-1")
@@ -627,10 +562,9 @@ describe("DiffStore", () => {
       projectPath: repoRoot,
       paths,
       summary: "Add generated files",
-      mode: "commit_only",
     })
 
-    expect(result).toMatchObject({ ok: true, mode: "commit_only" })
+    expect(result).toMatchObject({ ok: true })
     expect((await run(["git", "log", "-1", "--pretty=%s"], repoRoot)).trim()).toBe("Add generated files")
     expect((await run(["git", "status", "--porcelain"], repoRoot)).trim()).toBe("")
   })
@@ -825,7 +759,7 @@ describe("DiffStore", () => {
       summary: "Initial commit",
       authorName: "Kanna",
       tags: ["v1.0.0"],
-      githubUrl: expect.stringContaining("https://github.com/acme/repo/commit/"),
+      commitUrl: expect.stringContaining("https://github.com/acme/repo/commit/"),
     })
   })
 

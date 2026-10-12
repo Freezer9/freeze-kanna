@@ -272,7 +272,7 @@ function createWorld(options?: { projectPath?: string }) {
     generateCommitMessage: async () => ({ subject: "Update", body: "", usedFallback: true, failureMessage: null }),
     commitFiles: async () => {
       bumpDiffVersion()
-      return { ok: true, mode: "commit_only", branchName: "main", pushed: false, snapshotChanged: true }
+      return { ok: true, branchName: "main", snapshotChanged: true }
     },
     discardFile: async () => ({ snapshotChanged: false }),
     ignoreFile: async () => ({ snapshotChanged: false }),
@@ -536,7 +536,7 @@ const CASES: StalenessCase[] = [
   },
   {
     name: "project.commitDiffs (snapshot changed)",
-    command: { type: "project.commitDiffs", projectId: "project-1", paths: ["a.txt"], summary: "Commit", description: "", mode: "commit_only" },
+    command: { type: "project.commitDiffs", projectId: "project-1", paths: ["a.txt"], summary: "Commit", description: "" },
     expectChanged: [TOPIC_IDS.projectGit],
   },
   {

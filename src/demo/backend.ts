@@ -556,7 +556,7 @@ export class DemoBackend {
           if (content === undefined) project.head.delete(path)
           else project.head.set(path, content)
         }
-        return { ok: true, mode: command.mode, pushed: command.mode === "commit_and_push", snapshotChanged: true }
+        return { ok: true, snapshotChanged: true }
       }
       case "project.setPinned": {
         const project = this.projects.get(command.projectId)
