@@ -5,7 +5,7 @@ import path from "node:path"
 import { fileTypeFromBuffer } from "file-type"
 import { type DisplayAttachment } from "../shared/display-tools"
 import { SHOW_VISUALIZATION_TOOL } from "./kanna-visualization-tool"
-import { buildTranscriptMediaUrl, getTranscriptMediaDir } from "./transcript-media"
+import { buildTranscriptMediaUrl, getTranscriptMediaDir, writeAttachmentSource } from "./transcript-media"
 import type { KannaToolDefinition } from "./kanna-tools"
 
 const attachmentSchema = z.strictObject({
@@ -25,8 +25,9 @@ export function attachmentKind(mime: string): DisplayAttachment["kind"] {
 
 /**
  * Copies a local file into the chat's media storage and describes it for the transcript.
- * Every tool that shows local files goes through here, so the files stay available
- * after the source changes and render through the same attachment card.
+ * Every tool that shows local files goes through here, so they render through the same
+ * attachment card. The file is remembered, so the attachment follows it: edited, it is
+ * copied again; deleted, it is gone (see `refreshSourcedAttachment`).
  */
 export async function storeLocalAttachment(
   source: string,
@@ -36,11 +37,13 @@ export async function storeLocalAttachment(
   const handle = await open(source, constants.O_RDONLY | constants.O_NONBLOCK)
   let mimeType: string
   let size: number
+  let mtimeMs: number
   try {
     const info = await handle.stat()
     if (!info.isFile()) throw new Error("Attachments must be files.")
     if (info.size > 100 * 1024 * 1024) throw new Error("Attachments must be 100 MB or smaller.")
     size = info.size
+    mtimeMs = info.mtimeMs
     const header = Buffer.alloc(Math.min(size, 8192))
     await handle.read(header, 0, header.length, 0)
     mimeType = (await fileTypeFromBuffer(header).catch(() => undefined))?.mime ?? Bun.file(source).type ?? "application/octet-stream"
@@ -51,6 +54,7 @@ export async function storeLocalAttachment(
   await mkdir(dir, { recursive: true })
   const destination = path.join(dir, storedName)
   await copyFile(source, destination)
+  await writeAttachmentSource(context.dataDir, context.chatId, storedName, { source, mtimeMs, size })
   return {
     destination,
     attachment: { type: "attachment", url: buildTranscriptMediaUrl(context.chatId, storedName), name, kind: attachmentKind(mimeType), mimeType, size },

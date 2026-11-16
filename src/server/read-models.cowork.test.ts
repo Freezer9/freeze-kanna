@@ -31,11 +31,11 @@ describe("coworks in read models", () => {
       [
         { localPath: COWORK_PATH, title: "report-1a2b3c4d", modifiedAt: 5 },
         { localPath: path.join(homedir(), "Coworks", "deleted-9f9f9f9f"), title: "deleted", modifiedAt: 4 },
-        { localPath: "/tmp/real-project", title: "real-project", modifiedAt: 3 },
+        { localPath: "/work/real-project", title: "real-project", modifiedAt: 3 },
       ],
       "machine",
     )
-    expect(snapshot.projects.map((project) => project.localPath)).toEqual(["/tmp/real-project"])
+    expect(snapshot.projects.map((project) => project.localPath)).toEqual(["/work/real-project"])
   })
 
   test("a folder that only shares the Coworks name prefix is still a project", () => {

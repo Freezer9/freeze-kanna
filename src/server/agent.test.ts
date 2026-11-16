@@ -668,6 +668,39 @@ describe("AgentCoordinator codex integration", () => {
     expect(store.chat.sessionToken).toBe("thread-1")
   })
 
+  test("a UniiChat turn starts a fresh session and leads with the memory view", async () => {
+    const sessionTokens: Array<string | null> = []
+    const prompts: string[] = []
+    const fakeCodexManager = {
+      async startSession(args: { sessionToken: string | null }) {
+        sessionTokens.push(args.sessionToken)
+        return { sessionToken: "thread-1", resumeFellBack: false }
+      },
+      async startTurn(args: { content: string }): Promise<HarnessTurn> {
+        prompts.push(args.content)
+        async function* stream() {
+          yield { type: "session_token" as const, sessionToken: "thread-1" }
+          yield { type: "transcript" as const, entry: timestamped({ kind: "result", subtype: "success", isError: false, durationMs: 0, result: "" }) }
+        }
+        return { provider: "codex", stream: stream(), interrupt: async () => {}, close: () => {} }
+      },
+    }
+    const store = createFakeStore()
+    const coordinator = new AgentCoordinator({ store: store as never, onStateChange: () => {}, codexManager: fakeCodexManager as never })
+    coordinator.unii = { isUnii: () => true, prepareTurn: async () => "<chat>\n0+1|earlier\n</chat>" } as never
+
+    await coordinator.send({ type: "chat.send", chatId: "chat-1", provider: "codex", content: "first" })
+    await waitFor(() => store.turnFinishedCount === 1)
+    expect(store.chat.sessionToken).toBe("thread-1")
+    await coordinator.send({ type: "chat.send", chatId: "chat-1", content: "second" })
+    await waitFor(() => store.turnFinishedCount === 2)
+
+    // The session the first turn left behind is dropped before the second starts.
+    expect(sessionTokens.every((token) => token === null)).toBe(true)
+    expect(prompts[1]).toBe("<chat>\n0+1|earlier\n</chat>\n\nsecond")
+    expect(store.messages.some((entry) => entry.kind === "context_cleared" || (entry as { kind: string }).kind === "session_restored")).toBe(false)
+  })
+
   test("maps codex model options into session and turn settings", async () => {
     const sessionCalls: Array<{ chatId: string; sessionToken: string | null; serviceTier?: string }> = []
     const turnCalls: Array<{ effort?: string; serviceTier?: string }> = []

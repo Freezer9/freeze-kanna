@@ -66,10 +66,18 @@ export function isFocusModeEnabled() {
 export function resolveFocusedProjectGroup(
   groups: SidebarProjectGroup[],
   enabled: boolean,
-  currentProjectId: string | null
+  currentProjectId: string | null,
+  /**
+   * The open chat. An expert's chat is in its own worktree's project, which
+   * has no group (its chats are listed under the project it works for), so the
+   * group is found by the chat when the project names none.
+   */
+  activeChatId?: string | null
 ): SidebarProjectGroup | null {
   if (!enabled || !currentProjectId) return null
-  return groups.find((group) => group.groupKey === currentProjectId) ?? null
+  return groups.find((group) => group.groupKey === currentProjectId)
+    ?? (activeChatId ? groups.find((group) => group.chats.some((chat) => chat.chatId === activeChatId)) : undefined)
+    ?? null
 }
 
 /** The snapshot the sidebar renders: every project, or just the focused one. */

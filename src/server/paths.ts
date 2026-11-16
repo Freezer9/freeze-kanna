@@ -48,6 +48,44 @@ async function isAvailableCloneTarget(p: string): Promise<boolean> {
   }
 }
 
+/** A remote URL reduced to `host/owner/repo`, so https, ssh and a trailing `.git` or slash compare equal. */
+export function normalizeRemoteUrl(url: string) {
+  return url
+    .trim()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+    .replace(/^[^@/]+@/, "")
+    .replace(/^([^/:]+):(?!\d+\/)/, "$1/")
+    .replace(/\/+$/, "")
+    .replace(/\.git$/i, "")
+    .toLowerCase()
+}
+
+function readOriginUrl(dir: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const child = spawn("git", ["-C", dir, "config", "--get", "remote.origin.url"], { stdio: ["ignore", "pipe", "ignore"] })
+    let stdout = ""
+    child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString() })
+    child.on("error", () => resolve(null))
+    child.on("close", (code) => resolve(code === 0 && stdout.trim() ? stdout.trim() : null))
+  })
+}
+
+/**
+ * The first of `candidates` that is already a checkout of `cloneUrl`. Cloning
+ * a repository that is on disk where the clone would go is a request to open
+ * it, not an error.
+ */
+export async function findExistingClone(cloneUrl: string, candidates: ReadonlyArray<string | undefined>): Promise<string | null> {
+  const wanted = normalizeRemoteUrl(cloneUrl)
+  for (const candidate of candidates) {
+    if (!candidate) continue
+    const dir = resolveLocalPath(candidate)
+    const origin = await readOriginUrl(dir)
+    if (origin && normalizeRemoteUrl(origin) === wanted) return dir
+  }
+  return null
+}
+
 /**
  * Pick a clone destination that is missing or empty.
  * Tries `localPath` first, then falls back to `fallbackPath` if provided.

@@ -1,0 +1,35 @@
+/* Spotify mini player + lyrics overlay. Loaded with whichever mounts first. */
+
+/* Three bars bouncing out of phase — the "something is actually playing"
+   tell on the album art badge. */
+@keyframes spotify-eq-bar {
+  0%, 100% { height: 30%; }
+  50% { height: 100%; }
+}
+
+.spotify-eq-bar {
+  height: 30%;
+  animation: spotify-eq-bar 0.9s ease-in-out infinite;
+}
+
+/* Floating lyrics overlay: fades/slides in from the top, and each line
+   crossfades as the active one changes. */
+@keyframes spotify-lyrics-in {
+  from { opacity: 0; transform: translate(-50%, -8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.spotify-lyrics-overlay {
+  animation: spotify-lyrics-in 180ms ease-out;
+}
+
+/* Each line is a fresh element (keyed by line index), so a `transition`
+   between old/new values never fires — animate the entrance instead. */
+@keyframes spotify-lyric-line-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.spotify-lyric-line {
+  animation: spotify-lyric-line-in 220ms ease-out;
+}

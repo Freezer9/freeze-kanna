@@ -53,6 +53,13 @@ describe("resolveFocusedProjectGroup", () => {
     expect(resolveFocusedProjectGroup(groups, false, "p2")).toBeNull()
   })
 
+  test("an expert's chat, whose worktree project has no group, focuses the project it is listed under", () => {
+    const withExpert = [group("p1"), { ...group("p2"), chats: [{ chatId: "billing-chat" }] as SidebarProjectGroup["chats"] }]
+    expect(resolveFocusedProjectGroup(withExpert, true, "worktree-project", "billing-chat")).toBe(withExpert[1])
+    expect(resolveFocusedProjectGroup(withExpert, true, "worktree-project", "unknown-chat")).toBeNull()
+    expect(resolveFocusedProjectGroup(withExpert, true, "worktree-project")).toBeNull()
+  })
+
   test("resolves nothing when no project is current", () => {
     expect(resolveFocusedProjectGroup(groups, true, null)).toBeNull()
   })

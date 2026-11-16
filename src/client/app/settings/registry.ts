@@ -1,4 +1,4 @@
-import { BookText, Command, FlaskConical, Gauge, GitBranch, LaptopMinimal, ListChecks, MessageSquareQuote, ScrollText, Settings2, type LucideIcon } from "lucide-react"
+import { BookText, Command, FlaskConical, Gauge, GitBranch, LaptopMinimal, ListChecks, MessageSquareQuote, Music2, ScrollText, Settings2, type LucideIcon } from "lucide-react"
 import { macSetupAvailable } from "../../lib/macApp"
 
 /**
@@ -59,6 +59,12 @@ export const SETTINGS_SECTIONS = [
     label: "Plane",
     icon: ListChecks as LucideIcon,
     subtitle: "The self-hosted Plane the Tasks pages read, read-only.",
+  },
+  {
+    id: "spotify",
+    label: "Spotify",
+    icon: Music2 as LucideIcon,
+    subtitle: "Play music directly in Kanna with Web Playback SDK.",
   },
   {
     id: "labs",
@@ -321,6 +327,26 @@ export const SETTINGS_ROWS = defineRows({
     title: "Plane API key",
     description: "A personal API token from Plane (Profile → API tokens). Kanna reads with it and never changes anything in Plane.",
     keywords: ["tasks", "token", "key", "kanban", "timeline"],
+  },
+
+  // Spotify
+  spotifyClientId: {
+    sectionId: "spotify" as const,
+    title: "Client ID",
+    description: "Spotify Developer App Client ID.",
+    keywords: ["spotify", "music", "client id", "audio", "player"],
+  },
+  spotifyClientSecret: {
+    sectionId: "spotify" as const,
+    title: "Client Secret",
+    description: "Spotify Developer App Client Secret.",
+    keywords: ["spotify", "music", "client secret", "audio", "player"],
+  },
+  spotifyAccount: {
+    sectionId: "spotify" as const,
+    title: "Spotify Account",
+    description: "Connect your Spotify account to enable Web Playback streaming in Kanna.",
+    keywords: ["spotify", "music", "login", "oauth", "connect", "stream"],
   },
 
   // Labs

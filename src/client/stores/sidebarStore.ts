@@ -129,6 +129,15 @@ export function useIsCowork(projectId: string | null): boolean {
   ))
 }
 
+/** An ordinary project, as opposed to a cowork's folder or an expert's worktree. */
+export function useIsOrdinaryProject(projectId: string | null): boolean {
+  return useSidebarStore((state) => (
+    projectId
+      ? state.data.projectGroups.some((group) => group.groupKey === projectId && !group.kind)
+      : false
+  ))
+}
+
 export function useProjectRepoUrl(projectId: string | null): string | undefined {
   return useSidebarStore((state) => (
     projectId

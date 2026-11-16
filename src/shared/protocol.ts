@@ -9,6 +9,7 @@ import type {
   ChatSnapshot,
   KeybindingsSnapshot,
   LlmProviderSnapshot,
+  ExpertsSnapshot,
   LocalProjectsSnapshot,
   ModelOptions,
   SelectedBranch,
@@ -55,6 +56,8 @@ export type SubscriptionTopic =
     patches?: boolean
   }
   | { type: "local-projects" }
+  /** One project's experts, proposals and Head of Product chat. */
+  | { type: "experts"; projectId: string }
   | { type: "update" }
   | { type: "keybindings" }
   | { type: "app-settings" }
@@ -238,6 +241,16 @@ export type ClientCommand =
   | { type: "cowork.create"; title?: string }
   /** Hides a cowork and its chats; `deleteFiles` also removes its folder from disk. */
   | { type: "cowork.delete"; projectId: string; deleteFiles?: boolean }
+  /** Makes an expert: a worktree on its own branch and a chat in it. Answers the `ExpertSummary`. */
+  | { type: "expert.create"; projectId: string; name: string; focus: string }
+  /** Removes the expert's chat project and, unless `keepFiles`, its worktree and branch. */
+  | { type: "expert.remove"; projectId: string; expertId: string; keepFiles?: boolean }
+  | { type: "expert.acceptProposal"; projectId: string; proposalId: string }
+  | { type: "expert.dismissProposal"; projectId: string; proposalId: string }
+  /** Opens the project's Head of Product chat, making it the first time. Answers `{ chatId }`. */
+  | { type: "expert.openHead"; projectId: string }
+  /** Opens the project's UniiChat, the one chat that never ends, making it the first time. Answers `{ chatId }`. */
+  | { type: "unii.open"; projectId: string }
   | { type: "chat.fork"; chatId: string }
   | { type: "chat.rename"; chatId: string; title: string }
   | { type: "chat.setPinned"; chatId: string; pinned: boolean }
@@ -390,6 +403,7 @@ export type ServerSnapshot =
   | { type: "sidebar"; data: SidebarData }
   | { type: "sidebar-patch"; data: SidebarPatch }
   | { type: "local-projects"; data: LocalProjectsSnapshot }
+  | { type: "experts"; data: ExpertsSnapshot }
   | { type: "update"; data: UpdateSnapshot }
   | { type: "keybindings"; data: KeybindingsSnapshot }
   | { type: "app-settings"; data: AppSettingsSnapshot }

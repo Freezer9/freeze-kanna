@@ -34,6 +34,11 @@ import { WorktreeProbe } from "./worktree-probe"
 import { TurnFileTracker } from "./worktree-snapshot"
 import { backfillTouchedFileBases } from "./touched-file-backfill"
 import { resumeInterruptedTurns } from "./resume-turns"
+import { ExpertService } from "./experts"
+import { parseTranscriptMediaUrl, refreshSourcedAttachment } from "./transcript-media"
+import { HcomBridge } from "./hcom"
+import { UniiService } from "./unii"
+import { defaultSummarizer } from "./unii-summarizer"
 import { ChatOrchestrator } from "./orchestrator"
 import { createChatCommands } from "./chat-commands"
 import { discoverProjects, type DiscoveredProject } from "./discovery"
@@ -53,6 +58,7 @@ import { UpdateManager } from "./update-manager"
 import type { UpdateInstallAttemptResult } from "./cli-runtime"
 import { fetchMainCommitSha, type NightlyInstallResult } from "./nightly"
 import { createPlaneService } from "./plane"
+import { handleSpotify } from "./spotify"
 import { createWsRouter, type ClientState } from "./ws-router"
 import { instanceFingerprint } from "./instance"
 import { deleteProjectUpload, inferAttachmentContentType, inferProjectFileContentType, persistProjectUpload } from "./uploads"
@@ -297,7 +303,52 @@ export async function startKannaServer(options: StartKannaServerOptions = {}) {
     onError: (message) => console.warn(`${LOG_PREFIX} ${message}`),
   })
   agent.orchestration = orchestrator
-  agent.onChatSettled = (chatId) => orchestrator.handleChatSettled(chatId)
+  // Per-project experts, each in a worktree of its own, and the Head of Product.
+  // Experts talk to each other over hcom when it is installed; see hcom.ts.
+  const hcomBridge = new HcomBridge({
+    dataDir: store.dataDir,
+    deliver: async (chatId, message) => {
+      const sender = experts.chatOfHcomName(experts.projectOfChat(chatId), message.from)
+      const label = [message.intent, message.thread ? `thread ${message.thread}` : ""].filter(Boolean).join(", ")
+      await orchestrator.deliverMessage(chatId, `[hcom] ${message.from}${label ? ` (${label})` : ""}: ${message.text}`, sender)
+    },
+    onError: (message) => console.warn(`${LOG_PREFIX} ${message}`),
+  })
+  const experts: ExpertService = new ExpertService({
+    filePath: path.join(store.dataDir, "experts.json"),
+    store,
+    chatCommands,
+    hcom: hcomBridge,
+    // The Head of Product is the project's UniiChat.
+    uniiChat: (projectId, options) => unii.ensureChat(projectId, options),
+    onChange: (projectId) => {
+      // Before the router exists (the repair at boot) nobody is subscribed to be told.
+      void (router as typeof router | undefined)?.broadcastExperts(projectId)
+      void hcomBridge.sync(projectId, experts.hcomTargets(projectId)).catch((error) => console.warn(`${LOG_PREFIX} hcom: ${error instanceof Error ? error.message : error}`))
+    },
+  })
+  await experts.initialize()
+  await experts.repairChats().then((repaired) => {
+    if (repaired > 0) console.log(`${LOG_PREFIX} gave ${repaired} expert(s) a new chat: theirs had been removed while empty`)
+  }).catch((error) => console.warn(`${LOG_PREFIX} could not repair expert chats: ${error instanceof Error ? error.message : error}`))
+  for (const projectId of experts.projectIds()) void hcomBridge.sync(projectId, experts.hcomTargets(projectId)).catch(() => {})
+  agent.experts = experts
+  // UniiChat: the one chat per project that never ends; see unii.ts.
+  const unii = new UniiService({
+    filePath: path.join(store.dataDir, "unii.json"),
+    dir: path.join(store.dataDir, "unii"),
+    store,
+    chatCommands,
+    summarize: defaultSummarizer(),
+    onError: (message) => console.warn(`${LOG_PREFIX} ${message}`),
+  })
+  await unii.initialize()
+  agent.unii = unii
+  agent.onChatSettled = (chatId) => {
+    orchestrator.handleChatSettled(chatId)
+    void unii.handleChatSettled(chatId).catch((error) => console.warn(`${LOG_PREFIX} UniiChat: ${error instanceof Error ? error.message : error}`))
+    void experts.handleChatSettled(chatId).catch((error) => console.warn(`${LOG_PREFIX} ${error instanceof Error ? error.message : error}`))
+  }
   agent.onChatStopped = (chatId) => orchestrator.handleChatStopped(chatId)
   const usageLimits = new UsageLimitsManager(path.join(store.dataDir, "usage-limits.json"), {
     fetchClaudeUsage: () => agent.fetchClaudeUsage(),
@@ -343,6 +394,8 @@ export async function startKannaServer(options: StartKannaServerOptions = {}) {
     projectIcons,
     agent,
     chatCommands,
+    experts,
+    unii,
     terminals,
     portTunnels,
     keybindings,
@@ -606,6 +659,10 @@ export async function startKannaServer(options: StartKannaServerOptions = {}) {
                   return withOriginAgentCluster(new Response("Unauthorized", { status: 401 }))
                 }
               }
+            } else if (url.pathname === "/api/spotify/callback") {
+              // Spotify's redirect back is a cross-site top-level navigation;
+              // our SameSite=Strict session cookie won't ride along, so this
+              // public OAuth callback can't be gated like other /api/ routes.
             } else if (url.pathname.startsWith("/api/") && !auth.isAuthenticated(req)) {
               return withOriginAgentCluster(Response.json({ error: "Unauthorized" }, { status: 401 }))
             }
@@ -771,6 +828,11 @@ export async function startKannaServer(options: StartKannaServerOptions = {}) {
             return withOriginAgentCluster(filesResponse)
           }
 
+          const spotifyResponse = await handleSpotify(req, url, appSettings)
+          if (spotifyResponse) {
+            return withOriginAgentCluster(spotifyResponse)
+          }
+
           return withOriginAgentCluster(serveStatic(distDir, url.pathname))
         },
         websocket: {
@@ -845,6 +907,8 @@ export async function startKannaServer(options: StartKannaServerOptions = {}) {
     // Cancels every in-flight turn *and* marks its chat, so the next boot
     // restarts the work instead of leaving it interrupted (see resume-turns.ts).
     orchestrator.dispose()
+    hcomBridge.close()
+    await unii.dispose()
     try { await agent.interruptForShutdown() } finally { agent.dispose() }
     router.dispose()
     providerAuth.dispose()
@@ -1023,6 +1087,10 @@ async function handleAttachmentContent(req: Request, url: URL, store: EventStore
  * Images the store moved out of tool results (`transcript-media.ts`). The
  * name embeds the entry id and never changes, so the browser may cache it
  * for as long as it likes.
+ *
+ * An attachment copied from a file is the exception: it follows that file.
+ * Edited, the new content is served; deleted, the answer is 410. The browser
+ * revalidates each time, with the file's version as the ETag.
  */
 async function handleTranscriptMediaContent(req: Request, url: URL, store: EventStore) {
   const match = url.pathname.match(/^\/api\/chats\/([^/]+)\/media\/([^/]+)$/)
@@ -1039,7 +1107,6 @@ async function handleTranscriptMediaContent(req: Request, url: URL, store: Event
     return Response.json({ error: "Media not found" }, { status: 404 })
   }
 
-  const file = Bun.file(filePath)
   try {
     const info = await stat(filePath)
     if (!info.isFile()) {
@@ -1049,13 +1116,28 @@ async function handleTranscriptMediaContent(req: Request, url: URL, store: Event
     return Response.json({ error: "Media not found" }, { status: 404 })
   }
 
-  return new Response(file, {
+  const media = parseTranscriptMediaUrl(url.pathname)
+  const sourced = media
+    ? await refreshSourcedAttachment(store.dataDir, media.chatId, media.name, filePath).catch(() => ({ status: "untracked" as const }))
+    : { status: "untracked" as const }
+  if (sourced.status === "deleted") {
+    return Response.json({ error: "The file was deleted" }, { status: 410, headers: { "Cache-Control": "no-store" } })
+  }
+  if (sourced.status === "current" && req.headers.get("If-None-Match") === sourced.etag) {
+    return new Response(null, { status: 304, headers: { ETag: sourced.etag, "Cache-Control": "private, no-cache" } })
+  }
+
+  // Read after the refresh, so an edited file is what is served.
+  const served = Bun.file(filePath)
+  return new Response(served, {
     headers: {
-      "Content-Type": file.type || "application/octet-stream",
+      "Content-Type": served.type || "application/octet-stream",
       "X-Content-Type-Options": "nosniff",
-      ...(!/^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm|quicktime|ogg))$/.test(file.type)
+      ...(!/^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm|quicktime|ogg))$/.test(served.type)
         ? { "Content-Disposition": "attachment", "Content-Security-Policy": "sandbox; default-src 'none'" } : {}),
-      "Cache-Control": "private, max-age=31536000, immutable",
+      ...(sourced.status === "current"
+        ? { ETag: sourced.etag, "Cache-Control": "private, no-cache" }
+        : { "Cache-Control": "private, max-age=31536000, immutable" }),
     },
   })
 }

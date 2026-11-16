@@ -13,6 +13,7 @@ import { ChangelogSection, useChangelog } from "./settings/ChangelogSection"
 import { GeneralSection } from "./settings/GeneralSection"
 import { GitHubSection } from "./settings/GitHubSection"
 import { PlaneSection } from "./settings/PlaneSection"
+import { SpotifySection } from "./settings/SpotifySection"
 import { KeybindingsSection } from "./settings/KeybindingsSection"
 import { LabsSection } from "./settings/LabsSection"
 import { MacSection } from "./settings/MacSection"
@@ -326,6 +327,8 @@ export function SettingsPage() {
                   <GitHubSection state={state} />
                 ) : selectedPage === "plane" ? (
                   <PlaneSection state={state} />
+                ) : selectedPage === "spotify" ? (
+                  <SpotifySection state={state} />
                 ) : selectedPage === "labs" ? (
                   <LabsSection state={state} appVersion={appVersion} />
                 ) : (

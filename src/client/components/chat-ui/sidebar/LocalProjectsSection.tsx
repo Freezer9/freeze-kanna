@@ -43,6 +43,15 @@ interface Props {
   onOpenExternalPath?: (action: "open_finder" | "open_editor", localPath: string) => void
   onRenameProject?: (projectId: string, sidebarTitle: string | undefined, realTitle: string) => void
   onHideProject?: (projectId: string) => void
+  /** Opens a project's experts page. */
+  onOpenExperts?: (projectId: string) => void
+  /** Opens a project's UniiChat. */
+  onOpenUnii?: (projectId: string) => void
+  /**
+   * The old sidebar's focus: clicking a project's header focuses it, and the
+   * chevron alone folds it. Without it the whole header folds.
+   */
+  onFocusProject?: (projectId: string) => void
   onReorderGroups?: (newOrder: string[]) => void
   isConnected?: boolean
   startingLocalPath?: string | null
@@ -51,6 +60,12 @@ interface Props {
    * expand every project fully (all chats, no "Show more" collapsing).
    */
   newSidebar?: boolean
+  /**
+   * The sidebar is focused on this one project. Its name is in the bar above
+   * and nothing else is listed, so its header is left out and all its chats
+   * show; the header is back when focus is left and there are several.
+   */
+  focused?: boolean
 }
 
 interface SortableProjectGroupProps {
@@ -68,9 +83,24 @@ interface SortableProjectGroupProps {
   onOpenExternalPath?: (action: "open_finder" | "open_editor", localPath: string) => void
   onRenameProject?: (projectId: string, sidebarTitle: string | undefined, realTitle: string) => void
   onHideProject?: (projectId: string) => void
+  /** Opens a project's experts page. */
+  onOpenExperts?: (projectId: string) => void
+  /** Opens a project's UniiChat. */
+  onOpenUnii?: (projectId: string) => void
+  /**
+   * The old sidebar's focus: clicking a project's header focuses it, and the
+   * chevron alone folds it. Without it the whole header folds.
+   */
+  onFocusProject?: (projectId: string) => void
   isConnected?: boolean
   startingLocalPath?: string | null
   newSidebar?: boolean
+  /**
+   * The sidebar is focused on this one project. Its name is in the bar above
+   * and nothing else is listed, so its header is left out and all its chats
+   * show; the header is back when focus is left and there are several.
+   */
+  focused?: boolean
 }
 
 const DRAG_REORDER_TRIGGER_OFFSET_PX = 20
@@ -223,9 +253,13 @@ const SortableProjectGroup = memo(function SortableProjectGroup({
   onOpenExternalPath,
   onRenameProject,
   onHideProject,
+  onOpenExperts,
+  onOpenUnii,
+  onFocusProject,
   isConnected,
   startingLocalPath,
   newSidebar = false,
+  focused = false,
 }: SortableProjectGroupProps) {
   const { groupKey, localPath, title } = group
   // The New Sidebar names a project by its repo, flagging an off-main branch
@@ -237,7 +271,7 @@ const SortableProjectGroup = memo(function SortableProjectGroup({
   const headerLabel: ProjectSidebarLabel = projectLabel.name
     ? projectLabel
     : { ...projectLabel, name: getPathBasename(localPath) }
-  const isExpanded = newSidebar || expandedGroups.has(groupKey)
+  const isExpanded = newSidebar || focused || expandedGroups.has(groupKey)
   const isEmptyProject = group.chats.length === 0
   const hasMore = group.olderChats.length > 0
   const hasProjectMenu = Boolean(onHideProject && onCopyPath && onOpenExternalPath)
@@ -265,7 +299,7 @@ const SortableProjectGroup = memo(function SortableProjectGroup({
         "md:cursor-grab md:active:cursor-grabbing md:select-none md:touch-none",
         isDragging && "cursor-grabbing"
       )}
-      onClick={() => onToggleSection(groupKey)}
+      onClick={() => (onFocusProject ? onFocusProject(groupKey) : onToggleSection(groupKey))}
       {...(isReorderEnabled ? listeners : undefined)}
     >
       {/* Chevron trails the label, matching the Chats tab's section headers.
@@ -283,7 +317,13 @@ const SortableProjectGroup = memo(function SortableProjectGroup({
             {localPath}
           </TooltipContent>
         </Tooltip>
-        <span className="relative size-3.5 shrink-0 cursor-pointer">
+        <span
+          className="relative size-3.5 shrink-0 cursor-pointer"
+          onClick={onFocusProject ? (event) => {
+            event.stopPropagation()
+            onToggleSection(groupKey)
+          } : undefined}
+        >
           <ChevronRight className={`translate-y-[1px] size-3.5 shrink-0 text-slate-400 transition-all duration-200 ${!collapsedSections.has(groupKey) && 'rotate-90'}`} />
 
           {/* {collapsedSections.has(groupKey) ? (
@@ -358,7 +398,7 @@ const SortableProjectGroup = memo(function SortableProjectGroup({
       )}
       {...(isReorderEnabled ? attributes : undefined)}
     >
-      {hasProjectMenu ? (
+      {focused ? null : hasProjectMenu ? (
         <ProjectSectionMenu
           editorLabel={editorLabel}
           repoUrl={group.repoUrl}
@@ -369,13 +409,15 @@ const SortableProjectGroup = memo(function SortableProjectGroup({
           onShowArchived={() => onShowArchivedProject?.(groupKey)}
           onOpenInFinder={() => onOpenExternalPath?.("open_finder", localPath)}
           onOpenInEditor={() => onOpenExternalPath?.("open_editor", localPath)}
+          onOpenExperts={onOpenExperts && !group.kind ? () => onOpenExperts(groupKey) : undefined}
+          onOpenUnii={onOpenUnii && !group.kind ? () => onOpenUnii(groupKey) : undefined}
           onHide={() => onHideProject?.(groupKey)}
         >
           {header}
         </ProjectSectionMenu>
       ) : header}
 
-      {!collapsedSections.has(groupKey) && (isEmptyProject ? Boolean(onNewLocalChat) : group.previewChats.length > 0 || hasMore) && (
+      {(focused || !collapsedSections.has(groupKey)) && (isEmptyProject ? Boolean(onNewLocalChat) : group.previewChats.length > 0 || hasMore) && (
         <div className="space-y-[2px] mb-3">
           {isEmptyProject && onNewLocalChat ? (
             <EmptyProjectChatButton
@@ -387,7 +429,7 @@ const SortableProjectGroup = memo(function SortableProjectGroup({
           ) : (
             <>
               {group.previewChats.map(renderChatRow)}
-              {!newSidebar && hasMore && isExpanded ? (
+              {!newSidebar && !focused && hasMore && isExpanded ? (
                 <button
                   onClick={() => onToggleExpandedGroup(groupKey)}
                   className="pl-2.5 py-1 text-xs text-muted-foreground/60 hover:text-foreground/60 transition-colors flex flex-row items-center gap-2 justify-center"
@@ -396,7 +438,7 @@ const SortableProjectGroup = memo(function SortableProjectGroup({
                 </button>
               ) : null}
               {isExpanded ? group.olderChats.map(renderChatRow) : null}
-              {!newSidebar && hasMore && !isExpanded ? (
+              {!newSidebar && !focused && hasMore && !isExpanded ? (
                 <button
                   onClick={() => onToggleExpandedGroup(groupKey)}
                   className="pl-2.5 py-1 text-xs text-muted-foreground/60 hover:text-foreground/60 transition-colors flex flex-row items-center gap-1 justify-center"
@@ -426,10 +468,14 @@ const LocalProjectsSectionImpl = function LocalProjectsSection({
   onOpenExternalPath,
   onRenameProject,
   onHideProject,
+  onOpenExperts,
+  onOpenUnii,
+  onFocusProject,
   onReorderGroups,
   isConnected,
   startingLocalPath,
   newSidebar,
+  focused,
 }: Props) {
   // New Sidebar mode fixes the order to recent activity, so drag-reorder is off.
   const reorderMediaEnabled = useSidebarReorderEnabled()
@@ -516,9 +562,13 @@ const LocalProjectsSectionImpl = function LocalProjectsSection({
           onOpenExternalPath={onOpenExternalPath}
           onRenameProject={onRenameProject}
           onHideProject={onHideProject}
+          onOpenExperts={onOpenExperts}
+          onOpenUnii={onOpenUnii}
+          onFocusProject={onFocusProject}
           isConnected={isConnected}
           startingLocalPath={startingLocalPath}
           newSidebar={newSidebar}
+          focused={focused}
         />
         ))}
       </SortableContext>

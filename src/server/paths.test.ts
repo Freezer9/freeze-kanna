@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { homedir, tmpdir } from "node:os"
 import path from "node:path"
-import { createDirectory, initializeProjectDirectory, listDirectory, resolveClonePath } from "./paths"
+import { createDirectory, findExistingClone, initializeProjectDirectory, listDirectory, normalizeRemoteUrl, resolveClonePath } from "./paths"
 
 let root: string
 
@@ -167,6 +167,24 @@ describe("resolveClonePath", () => {
   test("falls back when the primary is non-empty", async () => {
     const fallback = path.join(root, "fallback-target")
     expect(await resolveClonePath(root, fallback)).toBe(fallback)
+  })
+
+  test("an existing checkout of the same repository is found, whatever form its URL takes", async () => {
+    const repo = path.join(root, "checkout")
+    await mkdir(repo)
+    await Bun.$`git -C ${repo} init -q`.quiet()
+    await Bun.$`git -C ${repo} remote add origin git@github.com:Acme/App.git`.quiet()
+
+    expect(await findExistingClone("https://github.com/acme/app", [path.join(root, "missing"), repo])).toBe(repo)
+    expect(await findExistingClone("https://github.com/acme/other.git", [repo])).toBeNull()
+    expect(await findExistingClone("https://github.com/acme/app", [root, undefined])).toBeNull()
+  })
+
+  test("remote URLs compare by host and path", () => {
+    for (const url of ["https://github.com/Acme/App.git", "git@github.com:acme/app.git", "ssh://git@github.com/acme/app/", "https://token@github.com/acme/app"]) {
+      expect(normalizeRemoteUrl(url)).toBe("github.com/acme/app")
+    }
+    expect(normalizeRemoteUrl("ssh://git@host:2222/acme/app.git")).toBe("host:2222/acme/app")
   })
 
   test("throws when primary and fallback are both taken", async () => {

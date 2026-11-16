@@ -195,6 +195,9 @@ export interface ChannelActions {
   onOpenExternalPath: (action: "open_finder" | "open_editor", localPath: string) => void
   onShowArchivedProject: (projectId: string) => void
   onHideProject: (projectId: string) => void
+  /** Opens the project's experts page, and its UniiChat (the Head of Product). */
+  onOpenExperts: (projectId: string) => void
+  onOpenUnii: (projectId: string) => void
   /** Pins or unpins the project. The server keeps it, so every device agrees. */
   onSetProjectPinned: (projectId: string, pinned: boolean) => void
 }
@@ -250,6 +253,8 @@ const ChannelRow = memo(function ChannelRow({ group, active, menuPinned, pinned,
       onShowArchived={() => actions.onShowArchivedProject(group.groupKey)}
       onOpenInFinder={() => actions.onOpenExternalPath("open_finder", group.localPath)}
       onOpenInEditor={() => actions.onOpenExternalPath("open_editor", group.localPath)}
+      onOpenExperts={group.kind ? undefined : () => actions.onOpenExperts(group.groupKey)}
+      onOpenUnii={group.kind ? undefined : () => actions.onOpenUnii(group.groupKey)}
       onHide={() => actions.onHideProject(group.groupKey)}
     >
         <button

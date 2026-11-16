@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { Briefcase, Loader2, MessageCircle, PencilLine } from "lucide-react"
+import { Briefcase, Loader2, MessageCircle, PencilLine, UserRoundCog } from "lucide-react"
 import type { SidebarChatRow } from "../../../shared/types"
 import type { SidebarThread } from "../../lib/thread-sections"
 import { cn } from "../../lib/utils"
@@ -125,9 +125,15 @@ export function ThreadRowContent({
   // Faint preview of the latest user prompt (already on the sidebar row). Fills
   // the space between the title and the trailing project/time, truncating tail.
   // Archived chats show "Archived" there instead.
-  const previewText = showPreview
-    ? (thread.archived ? "Archived" : thread.row.lastUserMessagePreview?.trim() || null)
-    : null
+  //
+  // An expert's chat says what it was last asked to do instead, in every list:
+  // that is what tells one expert from another at a glance.
+  const expert = thread.row.expert
+  const expertText = expert && !thread.archived ? (expert.task ?? expert.focus) : null
+  const previewText = expertText
+    ?? (showPreview
+      ? (thread.archived ? "Archived" : thread.row.lastUserMessagePreview?.trim() || null)
+      : null)
   // No status dot → show the chat's harness icon (falls back to a chat bubble
   // when the provider is unknown). Archived chats keep their harness icon,
   // dimmed — the Archived section/subtitle carries the archived signal.
@@ -169,9 +175,11 @@ export function ThreadRowContent({
         ? thread.kind === "cowork"
           ? <Briefcase aria-label="Cowork" className={cn("h-4 w-4 shrink-0", statusDotClass(thread.archived))} />
           : <ProjectIcon name={thread.projectTitle} iconUrl={thread.projectIconUrl} className={thread.archived ? "opacity-50" : undefined} />
-        : HarnessIcon
-          ? <HarnessIcon className={iconClass} />
-          : <MessageCircle className={iconClass} />)}
+        : expert && !showsDraft
+          ? <UserRoundCog aria-label={`Expert: ${expert.name}`} className={iconClass} />
+          : HarnessIcon
+            ? <HarnessIcon className={iconClass} />
+            : <MessageCircle className={iconClass} />)}
       {thread.row.status === "running" || thread.row.status === "starting" ? (
         <AnimatedShinyText
           className="!mx-0 min-w-0 shrink truncate"

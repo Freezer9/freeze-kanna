@@ -11,6 +11,7 @@ export const SDK_CLIENT_APP = `kanna/${pkg.version}`
 export const LOG_PREFIX = "[kanna]"
 export const DEFAULT_NEW_PROJECT_ROOT = `~/${APP_NAME}`
 export const COWORKS_ROOT = "~/Coworks"
+export const EXPERTS_ROOT = "~/Experts"
 
 export type RuntimeProfile = "dev" | "prod"
 

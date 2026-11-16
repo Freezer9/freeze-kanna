@@ -33,6 +33,8 @@ import type { ClientCommand } from "../shared/protocol"
 import { AsyncQueue } from "./async-queue"
 import { resolveClaudeExecutable } from "./claude-executable"
 import { KannaToolRuntime, KannaToolEventFilter, type KannaToolHost } from "./kanna-tools"
+import type { ExpertService } from "./experts"
+import type { UniiService } from "./unii"
 import type { ChatOrchestrator } from "./orchestrator"
 import { createClaudeKannaTools } from "./kanna-tool-adapters"
 import { EventStore } from "./event-store"
@@ -1132,6 +1134,10 @@ export class AgentCoordinator {
    * because the orchestrator is built on top of this coordinator.
    */
   orchestration: ChatOrchestrator | null = null
+  /** Set after construction, like `orchestration`. */
+  experts: ExpertService | null = null
+  /** Set after construction, like `orchestration`. */
+  unii: UniiService | null = null
   /**
    * Fired when a chat has no turn left to run: its turn ended and nothing
    * queued started another. Not fired for a steer or a shutdown, where the
@@ -1969,12 +1975,23 @@ export class AgentCoordinator {
       throw new Error("Project not found")
     }
 
+    // UniiChat: the agent never carries the chat. Each turn starts a fresh
+    // session and is handed the memory view instead (see unii.ts), so the old
+    // session is dropped here, and neither a harness switch nor a lost session
+    // rebuilds the transcript below. Done before the user's prompt is added to
+    // the transcript, so the memory holds everything up to this turn and no more.
+    const uniiContext = this.unii?.isUnii(args.chatId) ? await this.unii.prepareTurn(args.chatId) : null
+    if (uniiContext) {
+      if (chat.sessionToken) await this.store.setSessionToken(args.chatId, null)
+      if (chat.pendingForkSessionToken) await this.store.setPendingForkSessionToken(args.chatId, null)
+    }
+
     // Mid-conversation harness switch: drop the old provider's session (its
     // native context is stale the moment another harness takes a turn — we
     // never resume it, even when switching back), mark the boundary in the
     // transcript, and build the wire-only handoff context from the entries
     // that precede this turn's prompt.
-    const handoff = previousProvider !== null && previousProvider !== args.provider
+    const handoff = !uniiContext && previousProvider !== null && previousProvider !== args.provider
       ? await this.prepareProviderHandoff(args.chatId, previousProvider, args.provider, existingMessages())
       : null
 
@@ -1985,7 +2002,7 @@ export class AgentCoordinator {
     // handoff — clear the stale token, mark a "Conversation Restored" boundary,
     // and prepend the rebuilt context on the wire. Runs before the user prompt
     // is appended so the boundary precedes it, mirroring the handoff ordering.
-    const restore = !handoff && previousProvider !== null
+    const restore = !handoff && !uniiContext && previousProvider !== null
       && await this.detectLostProviderSession({
         chatId: args.chatId,
         provider: args.provider,
@@ -2037,6 +2054,8 @@ export class AgentCoordinator {
           },
           requestInput: (request, callSignal) => this.requestToolInput(args.chatId, request, callSignal),
           orchestration: this.orchestration ?? undefined,
+          experts: this.experts ?? undefined,
+          unii: this.unii ?? undefined,
         })
         return active.customTools.execute(name, input, signal)
       },
@@ -2080,6 +2099,8 @@ export class AgentCoordinator {
     for (const notice of this.orchestration?.buildTurnNotices(args.chatId, args.source) ?? []) {
       wireContent = appendSystemMessageBlock(wireContent, notice)
     }
+    const expertNotice = this.experts?.buildTurnNotice(args.chatId)
+    if (expertNotice) wireContent = appendSystemMessageBlock(wireContent, expertNotice)
 
     // Harness switch or session restore: lead with the rebuilt transcript so
     // the user's actual prompt is the last thing in context (trails for slash
@@ -2088,6 +2109,8 @@ export class AgentCoordinator {
     if (contextBlock) {
       wireContent = buildHandoffMessageContent(contextBlock.text, wireContent)
     }
+    // UniiChat: the memory leads, the new message follows it.
+    if (uniiContext) wireContent = buildHandoffMessageContent(uniiContext, wireContent)
 
     const coworkDir = project.kind === "cowork" ? project.localPath : undefined
 

@@ -1,4 +1,5 @@
 import { statSync } from "node:fs"
+import { tmpdir } from "node:os"
 import process from "node:process"
 import type {
   ChatRuntime,
@@ -7,6 +8,7 @@ import type {
   ChatTouchedFilesResult,
   KannaStatus,
   LocalProjectsSnapshot,
+  SidebarChatExpert,
   SidebarChatRow,
   SidebarData,
   SidebarProjectGroup,
@@ -15,6 +17,7 @@ import type {
 import type { WorkingTreeProbe } from "./diff-store"
 import type { ProjectRepoLabel } from "./worktree-probe"
 import { isPathInCoworksRoot } from "./coworks"
+import { isPathInExpertsRoot } from "./experts"
 import type { ChatRecord, StoreState, TouchedFile } from "./events"
 import { resolveLocalPath } from "./paths"
 import { SERVER_PROVIDERS } from "./provider-catalog"
@@ -213,6 +216,12 @@ export function deriveSidebarData(
     projectsWithoutRepo?: ReadonlySet<string>
     /** Icon URL per project path, from `ProjectIcons.getUrls()`. */
     projectIcons?: ReadonlyMap<string, string>
+    /**
+     * Each expert's worktree project, with the project it works for and what
+     * the sidebar says of it. The expert's chats are listed under the project
+     * it works for; its worktree project gets no group of its own.
+     */
+    expertLinks?: ReadonlyMap<string, { parentProjectId: string; expert: SidebarChatExpert }>
   }
 ): SidebarData {
   const nowMs = options?.nowMs ?? Date.now()
@@ -243,10 +252,24 @@ export function deriveSidebarData(
     .map((projectId) => projectById.get(projectId))
     .filter((project): project is NonNullable<typeof project> => Boolean(project))
   const orderedProjectIds = new Set(orderedProjects.map((project) => project.id))
-  const projects = [
+  const allOrderedProjects = [
     ...orderedProjects,
     ...unorderedProjects.filter((project) => !orderedProjectIds.has(project.id)),
   ]
+
+  // An expert's chats are the project's, so they are listed there. Its
+  // worktree stays a group of its own when the project it works for is gone.
+  const expertsByParent = new Map<string, Array<{ project: typeof allOrderedProjects[number]; expert: SidebarChatExpert }>>()
+  const nestedProjectIds = new Set<string>()
+  for (const [expertProjectId, link] of options?.expertLinks ?? []) {
+    const expertProject = projectById.get(expertProjectId)
+    if (!expertProject || !projectById.has(link.parentProjectId)) continue
+    nestedProjectIds.add(expertProjectId)
+    const list = expertsByParent.get(link.parentProjectId) ?? []
+    list.push({ project: expertProject, expert: link.expert })
+    expertsByParent.set(link.parentProjectId, list)
+  }
+  const projects = allOrderedProjects.filter((project) => !nestedProjectIds.has(project.id))
 
   function toSidebarChatRows(project: NonNullable<typeof projects[number]>, projectChats: ChatRecord[]) {
     const workingTree = options?.workingTrees?.get(project.id)
@@ -298,11 +321,23 @@ export function deriveSidebarData(
       })
   }
 
+  /** A project's chat rows, with its experts' chats among them, newest first. */
+  function rowsWithExperts(project: typeof projects[number], byProjectId: Map<string, ChatRecord[]>): SidebarChatRow[] {
+    const rows: SidebarChatRow[] = toSidebarChatRows(project, byProjectId.get(project.id) ?? [])
+    const experts = expertsByParent.get(project.id)
+    if (!experts) return rows
+    for (const { project: expertProject, expert } of experts) {
+      for (const row of toSidebarChatRows(expertProject, byProjectId.get(expertProject.id) ?? [])) rows.push({ ...row, expert })
+    }
+    // The key `toSidebarChatRows` sorts by, as it is on the row.
+    return rows.sort((a, b) => (b.lastMessageAt ?? b._creationTime) - (a.lastMessageAt ?? a._creationTime))
+  }
+
   const projectGroups: SidebarProjectGroup[] = projects.map((project) => {
     const repoLabel = options?.repoLabels?.get(project.id)
     const iconUrl = options?.projectIcons?.get(project.localPath)
-    const chats = toSidebarChatRows(project, chatsByProjectId.get(project.id) ?? [])
-    const archivedChats = toSidebarChatRows(project, archivedChatsByProjectId.get(project.id) ?? [])
+    const chats = rowsWithExperts(project, chatsByProjectId)
+    const archivedChats = rowsWithExperts(project, archivedChatsByProjectId)
     // The lists a project shows leave sub-chats out; `chats` keeps them for lookups.
     const listedChats = chats.filter((chat) => !isSubChat(chat))
     const { previewChats, olderChats } = getSidebarChatBuckets(listedChats, nowMs)
@@ -349,6 +384,21 @@ export function hasHiddenPathSegment(localPath: string) {
     .some((segment) => segment.startsWith(".") && segment !== "." && segment !== "..")
 }
 
+/**
+ * Scratch space of the machine: `/tmp` and what is under it, the same on
+ * macOS under `/private`, `/var/tmp`, and the per-user temp folder
+ * (`os.tmpdir()`, `/var/folders/...` on macOS). Agent histories remember every
+ * test run and throwaway checkout that happened in one, and none of them is a
+ * project. Like hidden folders, saved projects are exempt.
+ */
+export function isTemporaryPath(localPath: string, temporaryRoots: readonly string[] = [tmpdir(), "/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]) {
+  const normalized = localPath.replace(/\/+$/, "") || "/"
+  return temporaryRoots.some((root) => {
+    const base = root.replace(/\/+$/, "")
+    return base !== "" && (normalized === base || normalized.startsWith(`${base}/`))
+  })
+}
+
 const DATE_FOLDER_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
 /**
@@ -374,7 +424,9 @@ export function isCodexScratchWorkspacePath(localPath: string) {
 export function deriveLocalProjectsSnapshot(
   state: StoreState,
   discoveredProjects: Array<{ localPath: string; title: string; modifiedAt: number }>,
-  machineName: string
+  machineName: string,
+  /** Where discovery ignores folders. Tests that need a real folder to discover pass their own. */
+  temporaryRoots?: readonly string[],
 ): LocalProjectsSnapshot {
   const projects = new Map<string, LocalProjectsSnapshot["projects"][number]>()
   const hiddenPaths = new Set(
@@ -389,8 +441,11 @@ export function deriveLocalProjectsSnapshot(
     if (hiddenPaths.has(normalizedPath)) continue
     if (hasHiddenPathSegment(normalizedPath)) continue
     if (isCodexScratchWorkspacePath(normalizedPath)) continue
+    if (isTemporaryPath(normalizedPath, temporaryRoots)) continue
     // A cowork's sessions are in the providers' history like any folder's.
     if (isPathInCoworksRoot(normalizedPath)) continue
+    // So are an expert's.
+    if (isPathInExpertsRoot(normalizedPath)) continue
     projects.set(normalizedPath, {
       localPath: normalizedPath,
       title: project.title,
@@ -401,7 +456,7 @@ export function deriveLocalProjectsSnapshot(
     })
   }
 
-  for (const project of [...state.projectsById.values()].filter((entry) => !entry.deletedAt && entry.kind !== "cowork")) {
+  for (const project of [...state.projectsById.values()].filter((entry) => !entry.deletedAt && !entry.kind)) {
     const chats = [...state.chatsById.values()].filter((chat) => chat.projectId === project.id && !chat.deletedAt && !chat.archivedAt)
     const lastOpenedAt = chats.reduce(
       (latest, chat) => Math.max(latest, getSidebarChatSortTimestamp(chat)),

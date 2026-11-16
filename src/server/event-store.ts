@@ -1316,7 +1316,7 @@ export class EventStore {
     return entries
   }
 
-  async openProject(localPath: string, title?: string, kind?: "cowork") {
+  async openProject(localPath: string, title?: string, kind?: "cowork" | "expert") {
     const normalized = resolveLocalPath(localPath)
     const existingId = this.state.projectIdsByPath.get(normalized)
     if (existingId) {

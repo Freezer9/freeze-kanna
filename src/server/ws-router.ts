@@ -13,6 +13,8 @@ import { NoopAnalyticsReporter } from "./analytics"
 import type { AppSettingsManager } from "./app-settings"
 import type { DiscoveredProject } from "./discovery"
 import { createCoworkFolder, deleteCoworkFolder } from "./coworks"
+import type { ExpertService } from "./experts"
+import type { UniiService } from "./unii"
 import { isPlaneId, PlaneError, type PlaneService } from "./plane"
 import { DiffStore } from "./diff-store"
 import { EventStore } from "./event-store"
@@ -20,7 +22,7 @@ import { openExternal } from "./external-open"
 import { KeybindingsManager } from "./keybindings"
 import { killLocalHttpServer, listLocalHttpServers } from "./local-http-servers"
 import type { PortTunnelManager } from "./port-tunnels"
-import { cloneRepository, createDirectory, ensureProjectDirectory, initializeProjectDirectory, listDirectory, resolveClonePath, resolveLocalPath } from "./paths"
+import { cloneRepository, createDirectory, ensureProjectDirectory, findExistingClone, initializeProjectDirectory, listDirectory, resolveClonePath, resolveLocalPath } from "./paths"
 import { listRecentGitHubRepos } from "./github"
 import { deleteSecret, deleteVariable, getActionsOverview, getEnvDetail, setSecret, setVariable } from "./github-actions"
 import { addConnection, getConnectionStatuses, pgListDatabases, pgListSchemas, pgListTables, pgQuery, pgQueryTable, redisScan, redisGetKey, redisDeleteKey, removeConnection, testConnection } from "./db-browser"
@@ -124,6 +126,10 @@ interface CreateWsRouterArgs {
   refreshDiscovery: () => Promise<DiscoveredProject[]>
   /** Where cowork folders are made and may be deleted. Defaults to ~/Coworks; tests point it elsewhere. */
   coworksRoot?: string
+  /** Experts: worktree-backed chats and the Head of Product. Commands for them fail without it. */
+  experts?: ExpertService
+  /** UniiChat: the one chat per project that never ends. */
+  unii?: UniiService
   /** Read-only access to the configured Plane (the Tasks pages). */
   plane?: PlaneService
   /** Re-probe which editors and terminals are installed; results reach clients via app-settings. */
@@ -157,6 +163,8 @@ interface CreateWsRouterArgs {
 interface SnapshotBroadcastFilter {
   includeSidebar?: boolean
   includeLocalProjects?: boolean
+  /** Projects whose experts snapshot changed. */
+  expertProjectIds?: Set<string>
   includeUpdate?: boolean
   includeKeybindings?: boolean
   includeAppSettings?: boolean
@@ -255,6 +263,8 @@ export function createWsRouter({
   llmProvider,
   refreshDiscovery,
   coworksRoot,
+  experts,
+  unii,
   plane,
   refreshInstalledApps,
   getDiscoveredProjects,
@@ -312,9 +322,12 @@ export function createWsRouter({
   async function maybePruneStaleEmptyChats(extraSockets?: Iterable<ServerWebSocket<ClientState>>) {
     const activeChatIds = getProtectedChatIds()
     const protectedDraftChatIds = getProtectedDraftChatIds(extraSockets)
+    // An expert's chat and a project's Head of Product or UniiChat are made
+    // before anything is said in them, and are not stale for being empty.
+    const protectedChatIds = new Set([...protectedDraftChatIds, ...(experts?.chatIds() ?? []), ...(unii?.chatIds() ?? [])])
     return await store.pruneStaleEmptyChats({
       activeChatIds,
-      protectedChatIds: protectedDraftChatIds,
+      protectedChatIds,
     })
   }
 
@@ -346,6 +359,9 @@ export function createWsRouter({
     }
     if (topic.type === "local-projects") {
       return Boolean(filter.includeLocalProjects)
+    }
+    if (topic.type === "experts") {
+      return filter.expertProjectIds?.has(topic.projectId) ?? false
     }
     if (topic.type === "update") {
       return Boolean(filter.includeUpdate)
@@ -441,6 +457,7 @@ export function createWsRouter({
       repoLabels: worktreeProbe.getRepoLabels(),
       projectsWithoutRepo: worktreeProbe.getProjectsWithoutRepo(),
       projectIcons: projectIcons?.getUrls(),
+      expertLinks: experts?.sidebarLinks(),
     })
 
     const sidebar: SidebarSnapshotEntry = {
@@ -607,6 +624,18 @@ export function createWsRouter({
             installAction: "restart",
             reloadRequestedAt: null,
           },
+        },
+      }
+    }
+
+    if (topic.type === "experts") {
+      return {
+        v: PROTOCOL_VERSION,
+        type: "snapshot",
+        id,
+        snapshot: {
+          type: "experts",
+          data: experts?.snapshot(topic.projectId) ?? { projectId: topic.projectId, experts: [], proposals: [] },
         },
       }
     }
@@ -1023,6 +1052,22 @@ export function createWsRouter({
 
   async function broadcastChatStateImmediately(chatId: string) {
     await broadcastChatAndSidebar(chatId)
+  }
+
+  function requireExperts() {
+    if (!experts) throw new Error("Experts are not available.")
+    return experts
+  }
+
+  /** An expert's project and chat appear in the sidebar as well as in the project's experts list. */
+  async function broadcastExpertChange(projectId: string) {
+    // The sidebar lists an expert's chats under its project, with its status.
+    sidebarInputsVersion += 1
+    await broadcastFilteredSnapshots({
+      includeSidebar: true,
+      includeLocalProjects: true,
+      expertProjectIds: new Set([projectId]),
+    })
   }
 
   /** Push what a chat command says it changed. */
@@ -1728,8 +1773,10 @@ export function createWsRouter({
           return
         }
         case "project.clone": {
-          const cloneDest = await resolveClonePath(command.localPath, command.fallbackPath)
-          await cloneRepository(command.cloneUrl, cloneDest)
+          // Already cloned where it would go: open that checkout as it is.
+          const existing = await findExistingClone(command.cloneUrl, [command.localPath, command.fallbackPath])
+          const cloneDest = existing ?? await resolveClonePath(command.localPath, command.fallbackPath)
+          if (!existing) await cloneRepository(command.cloneUrl, cloneDest)
           const project = await store.openProject(cloneDest, command.title)
           await refreshDiscovery()
           send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: { projectId: project.id, localPath: cloneDest } })
@@ -1832,6 +1879,43 @@ export function createWsRouter({
           await store.removeProject(project.id)
           send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: { projectId: project.id } })
           await broadcastSnapshots()
+          return
+        }
+        case "expert.create": {
+          const expert = await requireExperts().create(command.projectId, { name: command.name, focus: command.focus })
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: expert })
+          await broadcastExpertChange(command.projectId)
+          return
+        }
+        case "expert.remove": {
+          await requireExperts().remove(command.expertId, { keepFiles: command.keepFiles })
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id })
+          await broadcastExpertChange(command.projectId)
+          return
+        }
+        case "expert.acceptProposal": {
+          const expert = await requireExperts().acceptProposal(command.projectId, command.proposalId)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: expert })
+          await broadcastExpertChange(command.projectId)
+          return
+        }
+        case "expert.dismissProposal": {
+          await requireExperts().dismissProposal(command.projectId, command.proposalId)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id })
+          return
+        }
+        case "expert.openHead": {
+          const chatId = await requireExperts().ensureHead(command.projectId)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: { chatId } })
+          await broadcastExpertChange(command.projectId)
+          return
+        }
+        case "unii.open": {
+          if (!unii) throw new Error("UniiChat is not available.")
+          // The project's UniiChat is its Head of Product, so one chat answers to both names.
+          const chatId = experts ? await experts.ensureHead(command.projectId) : await unii.ensureChat(command.projectId)
+          send(ws, { v: PROTOCOL_VERSION, type: "ack", id, result: { chatId } })
+          await broadcastFilteredSnapshots({ includeSidebar: true, includeLocalProjects: true, chatIds: new Set([chatId]) })
           return
         }
         case "chat.fork": {
@@ -2245,6 +2329,7 @@ export function createWsRouter({
     scheduleBroadcast,
     scheduleChatStateBroadcast,
     broadcastChatChange,
+    broadcastExperts: (projectId: string) => broadcastExpertChange(projectId),
     pruneStaleEmptyChats: () => maybePruneStaleEmptyChats(),
     autoArchiveStaleChats: () => maybeAutoArchiveStaleChats(),
     deleteStaleChats: () => maybeDeleteStaleChats(),

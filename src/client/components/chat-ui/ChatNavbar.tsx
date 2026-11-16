@@ -126,6 +126,8 @@ interface Props {
    * node, so memoize it: this bar is.
    */
   titleSlot?: ReactNode
+  /** The Experts button (`ExpertsButton`), beside the terminal's. A node, so memoize it. */
+  expertsSlot?: ReactNode
   /**
    * Drops the branch name (or "Setup Git") from the right sidebar's button,
    * leaving its icon. For the tab bar, where every pixel of the bar is a
@@ -272,6 +274,7 @@ function ChatNavbarImpl({
   rightSidebarShortcut,
   branchName,
   titleSlot,
+  expertsSlot,
   hideBranchLabel = false,
   repoUrl,
   hasGitRepo = true,
@@ -397,6 +400,7 @@ function ChatNavbarImpl({
                   localPath={localPath}
                   onOpenExternal={onOpenExternal}
                 />
+                {expertsSlot}
                 {onToggleEmbeddedTerminal ? (
                 <HotkeyTooltip>
                   <HotkeyTooltipTrigger asChild>

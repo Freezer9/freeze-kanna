@@ -62,6 +62,7 @@ describe("shared Kanna display tools", () => {
       "show_visualization", "send_attachments", "generate_images",
       "get_context", "list_chats", "read_chat", "create_chat", "fork_chat", "send_message", "wait_for_chats",
       "cancel_chat", "update_chat", "update_queued_message", "set_schedule", "list_schedules", "delete_schedule",
+      "list_experts", "propose_expert", "dismiss_proposal", "create_expert", "assign_expert_task", "review_expert", "request_changes", "approve_expert", "hcom_send", "zoom", "date",
     ])
     const { runtime, entries } = setup()
     expect(await runtime.execute("show_visualization", visualization)).toMatchObject({ structuredContent: { displayed: true } })

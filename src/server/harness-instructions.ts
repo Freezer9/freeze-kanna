@@ -21,6 +21,7 @@ export const KANNA_ORCHESTRATION_INSTRUCTIONS = [
   "- `set_schedule` sends a message later or on a repeat, into this chat by default. Use it to check on something in a while instead of sleeping.",
   "- `send_message` to a chat you did not start gets nothing back when that chat finishes. When you need its result, pass `adopt: true`: the chat becomes your sub-chat and its reply arrives here as a message. An adopted chat is still the user's, so it stays in their sidebar.",
   "- Stopping this chat stops the sub-chats it started, not ones it adopted. Stop one yourself with `cancel_chat` when it is no longer needed.",
+  "- Experts are chats that each own one feature of a project, in a git worktree of their own, with a Head of Product chat that assigns and reviews their work. `list_experts` shows them; `propose_expert` suggests a new one for the user to accept. The other expert tools are the Head of Product's.",
 ].join("\n")
 
 export const KANNA_VISUALIZATION_INSTRUCTIONS = [

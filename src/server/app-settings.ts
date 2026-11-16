@@ -80,13 +80,23 @@ interface AppSettingsFile {
   planeApiKey?: unknown
   vsCodeWebUrl?: unknown
   dbConnections?: unknown
+  spotifyClientId?: unknown
+  spotifyClientSecret?: unknown
+  spotifyRefreshToken?: unknown
+  spotifyAccessToken?: unknown
+  spotifyTokenExpiresAt?: unknown
+  spotifyAccountName?: unknown
 }
 
 // devbox and the installed-app lists are server-runtime facts, not settings state.
-interface AppSettingsState extends Omit<AppSettingsSnapshot, "devbox" | "installedEditors" | "installedTerminals" | "planeApiKeySet"> {
+interface AppSettingsState extends Omit<AppSettingsSnapshot, "devbox" | "installedEditors" | "installedTerminals" | "planeApiKeySet" | "spotifyClientSecretSet" | "spotifyConnected"> {
   analyticsUserId: string
   /** Kept here and in the file, never in a snapshot: it is a secret. */
   planeApiKey?: string
+  spotifyClientSecret?: string
+  spotifyRefreshToken?: string
+  spotifyAccessToken?: string
+  spotifyTokenExpiresAt?: number
 }
 
 interface SnapshotExtras {
@@ -213,6 +223,12 @@ function toFilePayload(state: AppSettingsState) {
     ...(state.planeApiKey ? { planeApiKey: state.planeApiKey } : {}),
     ...(state.vsCodeWebUrl ? { vsCodeWebUrl: state.vsCodeWebUrl } : {}),
     ...(state.dbConnections?.length ? { dbConnections: state.dbConnections } : {}),
+    ...(state.spotifyClientId ? { spotifyClientId: state.spotifyClientId } : {}),
+    ...(state.spotifyClientSecret ? { spotifyClientSecret: state.spotifyClientSecret } : {}),
+    ...(state.spotifyRefreshToken ? { spotifyRefreshToken: state.spotifyRefreshToken } : {}),
+    ...(state.spotifyAccessToken ? { spotifyAccessToken: state.spotifyAccessToken } : {}),
+    ...(typeof state.spotifyTokenExpiresAt === "number" ? { spotifyTokenExpiresAt: state.spotifyTokenExpiresAt } : {}),
+    ...(state.spotifyAccountName ? { spotifyAccountName: state.spotifyAccountName } : {}),
   }
 }
 
@@ -253,6 +269,10 @@ function toSnapshot(
     ...(state.planeApiKey ? { planeApiKeySet: true } : {}),
     ...(state.vsCodeWebUrl ? { vsCodeWebUrl: state.vsCodeWebUrl } : {}),
     ...(state.dbConnections?.length ? { dbConnections: state.dbConnections } : {}),
+    ...(state.spotifyClientId ? { spotifyClientId: state.spotifyClientId } : {}),
+    ...(state.spotifyClientSecret ? { spotifyClientSecretSet: true } : {}),
+    ...(state.spotifyRefreshToken ? { spotifyConnected: true } : {}),
+    ...(state.spotifyAccountName ? { spotifyAccountName: state.spotifyAccountName } : {}),
   }
 }
 
@@ -390,6 +410,12 @@ function normalizeAppSettings(
     ...(typeof source?.planeApiKey === "string" && source.planeApiKey.trim() ? { planeApiKey: source.planeApiKey.trim() } : {}),
     ...(typeof source?.vsCodeWebUrl === "string" && source.vsCodeWebUrl ? { vsCodeWebUrl: source.vsCodeWebUrl } : {}),
     ...(Array.isArray(source?.dbConnections) && source.dbConnections.length ? { dbConnections: source.dbConnections as import("../shared/types").DbConnectionConfig[] } : {}),
+    ...(typeof source?.spotifyClientId === "string" && source.spotifyClientId.trim() ? { spotifyClientId: source.spotifyClientId.trim() } : {}),
+    ...(typeof source?.spotifyClientSecret === "string" && source.spotifyClientSecret.trim() ? { spotifyClientSecret: source.spotifyClientSecret.trim() } : {}),
+    ...(typeof source?.spotifyRefreshToken === "string" && source.spotifyRefreshToken.trim() ? { spotifyRefreshToken: source.spotifyRefreshToken.trim() } : {}),
+    ...(typeof source?.spotifyAccessToken === "string" && source.spotifyAccessToken.trim() ? { spotifyAccessToken: source.spotifyAccessToken.trim() } : {}),
+    ...(typeof source?.spotifyTokenExpiresAt === "number" && !isNaN(source.spotifyTokenExpiresAt) ? { spotifyTokenExpiresAt: source.spotifyTokenExpiresAt } : {}),
+    ...(typeof source?.spotifyAccountName === "string" && source.spotifyAccountName.trim() ? { spotifyAccountName: source.spotifyAccountName.trim() } : {}),
     warning: null,
     filePathDisplay: formatDisplayPath(filePath),
   }
@@ -438,16 +464,24 @@ function toComparablePayload(source: AppSettingsFile) {
     planeApiKey: source.planeApiKey,
     vsCodeWebUrl: source.vsCodeWebUrl,
     dbConnections: source.dbConnections,
+    spotifyClientId: source.spotifyClientId,
+    spotifyClientSecret: source.spotifyClientSecret,
+    spotifyRefreshToken: source.spotifyRefreshToken,
+    spotifyAccessToken: source.spotifyAccessToken,
+    spotifyTokenExpiresAt: source.spotifyTokenExpiresAt,
+    spotifyAccountName: source.spotifyAccountName,
   }
 }
 
 function applyPatch(state: AppSettingsState, patch: AppSettingsPatch): AppSettingsState {
-  const { planeApiKey, clearPlaneApiKey, ...rest } = patch
+  const { planeApiKey, clearPlaneApiKey, spotifyClientSecret, clearSpotifyClientSecret, ...rest } = patch
   const file = toFilePayload(state) as Record<string, unknown>
   // An empty key in a patch is "unchanged", so the settings page can save the
   // address without sending the key back; clearing is its own, explicit flag.
   if (clearPlaneApiKey) delete file.planeApiKey
   else if (planeApiKey?.trim()) file.planeApiKey = planeApiKey.trim()
+  if (clearSpotifyClientSecret) delete file.spotifyClientSecret
+  else if (spotifyClientSecret?.trim()) file.spotifyClientSecret = spotifyClientSecret.trim()
   return normalizeAppSettings({
     ...file,
     ...rest,
@@ -560,6 +594,59 @@ export class AppSettingsManager {
       workspace: this.state.planeWorkspace ?? DEFAULT_PLANE_WORKSPACE,
       apiKey: this.state.planeApiKey ?? "",
     }
+  }
+
+  /** Spotify OAuth and credentials configuration. Server-side only. */
+  getSpotifyConfig() {
+    return {
+      clientId: this.state.spotifyClientId ?? "",
+      clientSecret: this.state.spotifyClientSecret ?? "",
+      refreshToken: this.state.spotifyRefreshToken ?? "",
+      accessToken: this.state.spotifyAccessToken ?? "",
+      tokenExpiresAt: this.state.spotifyTokenExpiresAt ?? 0,
+      accountName: this.state.spotifyAccountName ?? "",
+    }
+  }
+
+  async setSpotifyTokens(tokens: {
+    accessToken: string
+    refreshToken?: string
+    expiresIn: number
+    accountName?: string
+  }) {
+    const file = toFilePayload(this.state) as Record<string, unknown>
+    file.spotifyAccessToken = tokens.accessToken
+    file.spotifyTokenExpiresAt = Date.now() + tokens.expiresIn * 1000
+    if (tokens.refreshToken) {
+      file.spotifyRefreshToken = tokens.refreshToken
+    }
+    if (tokens.accountName) {
+      file.spotifyAccountName = tokens.accountName
+    }
+    const nextState = {
+      ...normalizeAppSettings(file, this.filePath).payload,
+      warning: null,
+      filePathDisplay: formatDisplayPath(this.filePath),
+    }
+    await mkdir(path.dirname(this.filePath), { recursive: true })
+    await writeFile(this.filePath, `${JSON.stringify(toFilePayload(nextState), null, 2)}\n`, "utf8")
+    this.setState(nextState)
+  }
+
+  async clearSpotifyTokens() {
+    const file = toFilePayload(this.state) as Record<string, unknown>
+    delete file.spotifyAccessToken
+    delete file.spotifyRefreshToken
+    delete file.spotifyTokenExpiresAt
+    delete file.spotifyAccountName
+    const nextState = {
+      ...normalizeAppSettings(file, this.filePath).payload,
+      warning: null,
+      filePathDisplay: formatDisplayPath(this.filePath),
+    }
+    await mkdir(path.dirname(this.filePath), { recursive: true })
+    await writeFile(this.filePath, `${JSON.stringify(toFilePayload(nextState), null, 2)}\n`, "utf8")
+    this.setState(nextState)
   }
 
   onChange(listener: (snapshot: AppSettingsSnapshot) => void) {

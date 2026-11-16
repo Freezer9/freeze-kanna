@@ -811,6 +811,8 @@ export class DemoBackend {
         return { type: "usage-limits", data: { providers: [] } }
       case "terminal":
         return null
+      case "experts":
+        return { type: "experts", data: { projectId: topic.projectId, experts: [], proposals: [] } }
     }
   }
 

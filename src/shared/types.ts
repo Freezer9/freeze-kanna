@@ -661,30 +661,18 @@ export const PROVIDERS: ProviderCatalogEntry[] = [
         label: deriveModelLabel("haiku"),
         supportsEffort: true,
       },
-      // Antigravity (Gemini via CLIProxyAPI) — shown when ANTHROPIC_BASE_URL points to CLIProxyAPI
+      // Antigravity (Gemini via CLIProxyAPI) — shown when ANTHROPIC_BASE_URL points to CLIProxyAPI.
+      // Only ids the proxy answers 200 for (checked against CLIProxyAPI 8.0.28): a model it
+      // does not serve fails with "unknown provider". Pro and Gemini 4 Argon are left out until
+      // an account that has them is signed in.
       {
         id: "gemini-3.8-flash-high",
         label: "Gemini 3.8 Flash",
         supportsEffort: false,
       },
       {
-        id: "gemini-3.7-flash-high",
-        label: "Gemini 3.7 Flash",
-        supportsEffort: false,
-      },
-      {
-        id: "gemini-3.6-flash-high",
-        label: "Gemini 3.6 Flash",
-        supportsEffort: false,
-      },
-      {
         id: "gemini-3.5-flash-lite",
         label: "Gemini 3.5 Flash Lite",
-        supportsEffort: false,
-      },
-      {
-        id: "gemini-3.1-pro-low",
-        label: "Gemini 3.1 Pro",
         supportsEffort: false,
       },
       {
@@ -700,11 +688,6 @@ export const PROVIDERS: ProviderCatalogEntry[] = [
       {
         id: "gemini-3-flash",
         label: "Gemini 3 Flash",
-        supportsEffort: false,
-      },
-      {
-        id: "gemini-pro-agent",
-        label: "Gemini Pro Agent",
         supportsEffort: false,
       },
       {
@@ -1093,9 +1076,19 @@ export interface ProjectSummary {
   /**
    * "cowork": a folder Kanna made for one chat, outside the user's project
    * list. Absent on everything stored before coworks existed, so absent means
-   * an ordinary project.
+   * an ordinary project. "expert": the git worktree of one expert (see
+   * `ExpertSummary`).
    */
-  kind?: "cowork"
+  kind?: "cowork" | "expert"
+}
+
+/** What the sidebar says about a chat that belongs to an expert (see `ExpertSummary`). */
+export interface SidebarChatExpert {
+  name: string
+  focus: string
+  status: ExpertStatus
+  /** The task it was last given. */
+  task?: string
 }
 
 export interface SidebarChatRow {
@@ -1110,6 +1103,11 @@ export interface SidebarChatRow {
   /** When the chat was marked done. Set iff `done` is true. */
   doneAt?: number
   localPath: string
+  /**
+   * Set when the chat is an expert's. It is listed under the project the
+   * expert works for, not under its worktree's own project.
+   */
+  expert?: SidebarChatExpert
   provider: AgentProvider | null
   /**
    * Model id the chat's most recent turn ran with. Absent on chats that have
@@ -1245,8 +1243,8 @@ export interface SidebarProjectGroup {
    * it isn't. Pinned projects are listed in the order they were pinned.
    */
   pinnedAt?: number
-  /** "cowork" for a cowork's folder; absent for a project. Projects views leave cowork groups out. */
-  kind?: "cowork"
+  /** "cowork" for a cowork's folder, "expert" for an expert's worktree; absent for a project. Projects views leave cowork groups out. */
+  kind?: "cowork" | "expert"
   /**
    * Basename of the git repo root, absent when the project isn't in a repo.
    * Not always the project's folder name — a project can be a subdirectory of
@@ -1472,6 +1470,11 @@ export interface AppSettingsSnapshot {
   vsCodeWebUrl?: string
   /** Saved database browser connections (PostgreSQL + Redis). */
   dbConnections?: DbConnectionConfig[]
+  /** Spotify Web Playback integration */
+  spotifyClientId?: string
+  spotifyClientSecretSet?: boolean
+  spotifyConnected?: boolean
+  spotifyAccountName?: string
 }
 
 /** A saved connection for the database browser widget. */
@@ -1520,6 +1523,10 @@ export interface AppSettingsPatch {
   clearPlaneApiKey?: boolean
   vsCodeWebUrl?: string
   dbConnections?: DbConnectionConfig[]
+  spotifyClientId?: string
+  /** Saves a new secret; an empty string leaves the saved one as it is. */
+  spotifyClientSecret?: string
+  clearSpotifyClientSecret?: boolean
   providerDefaults?: {
     claude?: Partial<Omit<ProviderPreference<ClaudeModelOptions>, "modelOptions">> & {
       modelOptions?: Partial<ClaudeModelOptions>
@@ -2799,4 +2806,59 @@ export interface PendingToolSnapshot {
   toolKind: "ask_user_question" | "exit_plan_mode"
   /** One line of what the tool is asking; see `SidebarChatRow.pendingUserInputPreview`. */
   preview?: string
+}
+
+// ── Experts ──────────────────────────────────────────────────────────────
+
+/** working: has a task. review: its turn ended, the Head has not looked yet. done: the Head approved it. */
+export type ExpertStatus = "idle" | "working" | "review" | "done"
+
+/**
+ * One expert: a chat of its own, in a git worktree of the project, focused on
+ * one feature. A project has at most one expert per focus.
+ */
+export interface ExpertSummary {
+  id: string
+  /** The project the expert works for. */
+  projectId: string
+  /** The project of its worktree, where its chat and terminal live. */
+  expertProjectId: string
+  chatId: string
+  name: string
+  focus: string
+  branch: string
+  baseBranch: string
+  worktreePath: string
+  status: ExpertStatus
+  currentTask?: string
+  /** The name it goes by on hcom (see `expertHcomName`). Added when listed, not stored. */
+  hcomName?: string
+  updatedAt: number
+}
+
+/** Whether the `hcom` CLI is there for experts to talk over. */
+export interface HcomStatus {
+  available: boolean
+  version?: string
+  /** What to run to install it, shown when it is missing. Kanna never runs it. */
+  installCommand: string
+}
+
+/** An expert Kanna suggests; nothing is created until the user accepts. */
+export interface ExpertProposal {
+  id: string
+  name: string
+  focus: string
+  rationale?: string
+  createdAt: number
+}
+
+export interface ExpertsSnapshot {
+  projectId: string
+  /** The Head of Product chat; absent until the first time it is opened. */
+  headChatId?: string
+  /** Absent when the server has no hcom support at all. */
+  hcom?: HcomStatus
+  experts: ExpertSummary[]
+  proposals: ExpertProposal[]
 }

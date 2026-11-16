@@ -44,7 +44,8 @@ import { getChatViewer, openViewer, useChatViewer, useViewerStore, viewerWidthCl
 import type { ChatPreviewContext } from "./ChatPreview"
 import { useOpenChat } from "../useOpenChat"
 import type { DiffViewerContext } from "../../components/chat-ui/git/DiffViewer"
-import { useIsCowork, useProjectRepoUrl, useSidebarChatHasMessages } from "../../stores/sidebarStore"
+import { useIsCowork, useIsOrdinaryProject, useProjectRepoUrl, useSidebarChatHasMessages } from "../../stores/sidebarStore"
+import { ExpertsButton } from "../../components/chat-ui/ExpertsButton"
 import { useAppSettingsStore } from "../../stores/appSettingsStore"
 import { DEFAULT_PROJECT_TERMINAL_LAYOUT, isTerminalVisible, useTerminalLayoutStore } from "../../stores/terminalLayoutStore"
 import { usePaneChatKey } from "../../lib/paneVisibility"
@@ -526,6 +527,7 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
   settledShowEmptyStateRef.current = showEmptyState
   const projectId = state.activeProjectId
   const navbarIsCowork = useIsCowork(projectId ?? null)
+  const navbarHasExperts = useIsOrdinaryProject(projectId ?? null)
   const projectTerminalLayout = useTerminalLayoutStore((store) => (projectId ? store.projects[projectId] : undefined))
   const storedTerminalLayout = projectTerminalLayout ?? DEFAULT_PROJECT_TERMINAL_LAYOUT
   // Set to the active chat when that pane opens and closes per chat, null when
@@ -704,6 +706,10 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
   const navbarBranchName = state.chatDiffSnapshot?.branchName
   // Memoized: the navbar it goes into is, and a new element each render
   // would re-render it with every streamed entry.
+  const navbarExperts = useMemo(() => {
+    if (!projectId || !navbarHasExperts) return null
+    return <ExpertsButton socket={state.socket} projectId={projectId} onOpen={() => navigate(`/experts/${projectId}`)} />
+  }, [navbarHasExperts, navigate, projectId, state.socket])
   const navbarTitle = useMemo(() => {
     if (chatTabsEnabled) {
       return (
@@ -1632,6 +1638,7 @@ export function ChatPage({ view = "transcript" }: { view?: ChatPageView }) {
       rightSidebarShortcut={resolvedKeybindings.bindings.toggleRightSidebar}
       branchName={state.chatDiffSnapshot?.branchName}
       titleSlot={navbarTitle}
+      expertsSlot={navbarExperts}
       // A cowork has no repo to set up, so the label that would say "Setup Git" is left off.
       hideBranchLabel={chatTabsEnabled || navbarIsCowork}
       repoUrl={activeProjectRepoUrl}

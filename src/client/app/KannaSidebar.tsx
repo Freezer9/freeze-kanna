@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties } from "react"
-import { ArrowLeft, ArrowRight, Briefcase, ChevronLeft, Flower, House, ListTodo, Loader2, PanelLeft, Search, Plus, Settings, Settings2, SquarePen, Smartphone, Server } from "lucide-react"
+import { ArrowLeft, ArrowRight, Briefcase, ChevronLeft, Flower, House, ListTodo, Loader2, MoreHorizontal, PanelLeft, Search, Plus, Settings, Settings2, SquarePen, Smartphone, Server } from "lucide-react"
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { OPEN_LAYER_SELECTOR, useEdgePeek } from "./useEdgePeek"
 import { APP_NAME } from "../../shared/branding"
+import { isSubChat } from "../../shared/sub-chat"
 import { Button } from "../components/ui/button"
 import { StillTooltips } from "../components/ui/tooltip"
 import { buildChatJumpLocationState, type ChatJumpRole } from "../lib/chat-navigation"
@@ -22,8 +23,10 @@ import { SidebarViewSwitcher } from "../components/chat-ui/sidebar/SidebarViewSw
 import { ChannelList, type ChannelActions, type RenderChatHoverCard, type RenderChatMenu } from "../components/channels/ChannelList"
 import { useSidebarViewStore } from "../stores/sidebarViewStore"
 import { useChatTabsStore } from "../stores/chatTabsStore"
+import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover"
 import { isBackgroundOpenClick } from "../lib/background-open"
 import { MachineSwitcher } from "./MachineSwitcher"
+import { SpotifyMiniPlayer } from "../components/spotify/SpotifyMiniPlayer"
 import { getResolvedKeybindings } from "../lib/keybindings"
 import { useIsStandalone } from "../hooks/useIsStandalone"
 import { useHasFinePointer } from "../lib/pointer"
@@ -385,9 +388,10 @@ function KannaSidebarImpl({
     () => resolveFocusedProjectGroup(
       allProjectsData.projectGroups,
       focusModeEnabled || routeProjectId !== null,
-      routeProjectId ?? currentProjectId
+      routeProjectId ?? currentProjectId,
+      activeChatId
     ),
-    [allProjectsData.projectGroups, currentProjectId, focusModeEnabled, routeProjectId]
+    [activeChatId, allProjectsData.projectGroups, currentProjectId, focusModeEnabled, routeProjectId]
   )
   const data = useMemo(
     () => focusSidebarData(allProjectsData, focusedProjectGroup),
@@ -432,6 +436,22 @@ function KannaSidebarImpl({
     captureOutgoing()
     navigate(`/project/${encodeURIComponent(projectId)}`)
   }, [captureOutgoing, navigate])
+
+  // The old sidebar's project header: it focuses the project, so the sidebar
+  // shows that project's chats and its experts' and nothing else, until Back.
+  // Focus follows the open chat, so the project's latest chat is opened (a new
+  // one if it has none).
+  const focusProject = useCallback((projectId: string) => {
+    const group = allProjectsData.projectGroups.find((entry) => entry.groupKey === projectId)
+    if (!group) return
+    setFocusMode(true)
+    const latest = group.chats.find((chat) => !isSubChat(chat))
+    if (latest) {
+      if (latest.chatId !== activeChatId) navigate(`/chat/${latest.chatId}`)
+    } else {
+      onCreateChat(projectId)
+    }
+  }, [activeChatId, allProjectsData.projectGroups, navigate, onCreateChat])
 
   const handleRestoreChat = useCallback((chatId: string) => {
     leaveArchivedView()
@@ -611,8 +631,10 @@ function KannaSidebarImpl({
     onOpenExternalPath,
     onShowArchivedProject: setArchivedProjectId,
     onHideProject,
+    onOpenExperts: (projectId) => navigate(`/experts/${projectId}`),
+    onOpenUnii: (projectId) => navigate(`/unii/${projectId}`),
     onSetProjectPinned,
-  }), [editorLabel, onCopyPath, onCreateChat, onHideProject, onOpenExternalPath, onRenameProject, onSetProjectPinned])
+  }), [editorLabel, navigate, onCopyPath, onCreateChat, onHideProject, onOpenExternalPath, onRenameProject, onSetProjectPinned])
 
   // The chat hover card again, for the chats inside a channel's card. Stable,
   // so the memoized channel rows are not re-rendered by it.
@@ -894,6 +916,8 @@ function KannaSidebarImpl({
 
   const isSettingsActive = location.pathname.startsWith("/settings")
   const isTasksActive = location.pathname.startsWith("/tasks")
+  const [moreOpen, setMoreOpen] = useState(false)
+  const isMoreActive = isTasksActive || servicePanelOpen || devicePanelOpen
   const isUtilityPageActive = isLocalProjectsActive || isSettingsActive
   const isConnecting = connectionStatus === "connecting" || !ready
   const statusLabel = isConnecting ? "Connecting" : connectionStatus === "connected" ? "Connected" : "Disconnected"
@@ -1209,54 +1233,81 @@ function KannaSidebarImpl({
                   </>
                 ) : null}
                 {newSidebarEnabled ? (
-                  <button
-                    type="button"
-                    onClick={onCreateCowork}
-                    className="flex w-full items-center gap-2 rounded-lg border border-border/0 px-2 py-1.5 max-md:py-2 text-sm max-md:text-base text-muted-foreground transition-colors hover:border-border hover:bg-muted"
-                  >
-                    <Briefcase className="h-4 w-4 shrink-0" />
-                    <span>New Cowork</span>
-                  </button>
-                ) : null}
-                {newSidebarEnabled ? (
-                  <button
-                    type="button"
-                    onClick={toggleServicePanel}
-                    className={cn(
-                      "flex w-full items-center gap-2 rounded-lg border border-border/0 px-2 py-1.5 max-md:py-2 text-sm max-md:text-base text-muted-foreground transition-colors hover:border-border hover:bg-muted",
-                      servicePanelOpen && "border-border bg-muted text-foreground"
-                    )}
-                  >
-                    <Server className="h-4 w-4 shrink-0" />
-                    <span>Services</span>
-                  </button>
-                ) : null}
-                {newSidebarEnabled ? (
-                  <button
-                    type="button"
-                    onClick={toggleDevicePanel}
-                    className={cn(
-                      "flex w-full items-center gap-2 rounded-lg border border-border/0 px-2 py-1.5 max-md:py-2 text-sm max-md:text-base text-muted-foreground transition-colors hover:border-border hover:bg-muted",
-                      devicePanelOpen && "border-border bg-muted text-foreground"
-                    )}
-                  >
-                    <Smartphone className="h-4 w-4 shrink-0" />
-                    <span>Device</span>
-                  </button>
-                ) : null}
-                {newSidebarEnabled ? (
-                  <button
-                    type="button"
-                    onClick={() => navigate("/tasks")}
-                    aria-current={isTasksActive ? "page" : undefined}
-                    className={cn(
-                      "flex w-full items-center gap-2 rounded-lg border border-border/0 px-2 py-1.5 max-md:py-2 text-sm max-md:text-base text-muted-foreground transition-colors hover:border-border hover:bg-muted",
-                      isTasksActive && "border-border bg-muted text-foreground"
-                    )}
-                  >
-                    <ListTodo className="h-4 w-4 shrink-0" />
-                    <span>Tasks</span>
-                  </button>
+                  <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className={cn(
+                          "flex w-full items-center gap-2 rounded-lg border border-border/0 px-2 py-1.5 max-md:py-2 text-sm max-md:text-base text-muted-foreground transition-colors hover:border-border hover:bg-muted",
+                          (isMoreActive || moreOpen) && "border-border bg-muted text-foreground"
+                        )}
+                      >
+                        <MoreHorizontal className="h-4 w-4 shrink-0" />
+                        <span>More</span>
+                        {isMoreActive && (
+                          <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />
+                        )}
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" side="bottom" sideOffset={4} className="w-52 p-1 gap-0.5 flex flex-col">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreOpen(false)
+                          onCreateCowork()
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 max-md:py-2 text-sm text-foreground transition-colors hover:bg-muted text-left"
+                      >
+                        <Briefcase className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span>New Cowork</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreOpen(false)
+                          toggleServicePanel()
+                        }}
+                        className={cn(
+                          "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 max-md:py-2 text-sm text-foreground transition-colors hover:bg-muted text-left",
+                          servicePanelOpen && "bg-muted font-medium"
+                        )}
+                      >
+                        <Server className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span>Services</span>
+                        {servicePanelOpen && <span className="ml-auto text-xs text-muted-foreground">Open</span>}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreOpen(false)
+                          toggleDevicePanel()
+                        }}
+                        className={cn(
+                          "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 max-md:py-2 text-sm text-foreground transition-colors hover:bg-muted text-left",
+                          devicePanelOpen && "bg-muted font-medium"
+                        )}
+                      >
+                        <Smartphone className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span>Device</span>
+                        {devicePanelOpen && <span className="ml-auto text-xs text-muted-foreground">Open</span>}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreOpen(false)
+                          navigate("/tasks")
+                        }}
+                        className={cn(
+                          "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 max-md:py-2 text-sm text-foreground transition-colors hover:bg-muted text-left",
+                          isTasksActive && "bg-muted font-medium"
+                        )}
+                      >
+                        <ListTodo className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span>Tasks</span>
+                        {isTasksActive && <span className="ml-auto text-xs text-muted-foreground">Active</span>}
+                      </button>
+                    </PopoverContent>
+                  </Popover>
                 ) : null}
               </div>
             ) : null}
@@ -1402,8 +1453,12 @@ function KannaSidebarImpl({
                 onOpenExternalPath={onOpenExternalPath}
                 onRenameProject={onRenameProject}
                 onHideProject={onHideProject}
+                onOpenExperts={(projectId) => navigate(`/experts/${projectId}`)}
+                onOpenUnii={(projectId) => navigate(`/unii/${projectId}`)}
+                onFocusProject={newSidebarEnabled || focusedProjectGroup ? undefined : focusProject}
                 isConnected={connectionStatus === "connected"}
                 newSidebar={newSidebarProjectsView}
+                focused={focusedProjectGroup !== null}
               />
             ) : null}
             </div>
@@ -1428,6 +1483,7 @@ function KannaSidebarImpl({
           onOpenExternalPath={onOpenExternalPath}
         />
 
+          <SpotifyMiniPlayer />
           <MachineSwitcher />
         <div className={cn("hidden md:block border-t border-border p-2", isStandalone && "pb-[55px]")}>
           <button

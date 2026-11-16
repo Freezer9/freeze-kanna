@@ -21,7 +21,7 @@ export interface SidebarThread {
   /** The project's own icon (`SidebarProjectGroup.iconUrl`), for rows that show it. */
   projectIconUrl?: string
   /** "cowork" when the chat is in a cowork's folder, not a project. */
-  kind?: "cowork"
+  kind?: "cowork" | "expert"
   archived: boolean
   lastActivityAt: number
   row: SidebarChatRow

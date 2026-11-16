@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { Archive, Code, Copy, EyeOff, FolderOpen, Github, Pencil, PencilOff, Pin, PinOff, RotateCcw, Split, SquarePen, Trash2 } from "lucide-react"
+import { Archive, Code, Copy, EyeOff, FolderOpen, Github, Infinity as InfinityIcon, Pencil, PencilOff, Pin, PinOff, RotateCcw, Split, SquarePen, Trash2, UserRoundCog } from "lucide-react"
 import { getRepoUrlLabel } from "../../../../shared/git-url"
 import {
   ContextMenu,
@@ -48,6 +48,8 @@ export function ProjectSectionMenu({
   onShowArchived,
   onOpenInFinder,
   onOpenInEditor,
+  onOpenExperts,
+  onOpenUnii,
   onHide,
   pinned,
   onTogglePin,
@@ -66,6 +68,10 @@ export function ProjectSectionMenu({
   onShowArchived: () => void
   onOpenInFinder: () => void
   onOpenInEditor: () => void
+  /** Adds Experts: the project's experts page. Left out where a project has none. */
+  onOpenExperts?: () => void
+  /** Adds UniiChat: the project's one chat that never ends. */
+  onOpenUnii?: () => void
   onHide: () => void
   children: ReactNode
 }) {
@@ -79,6 +85,18 @@ export function ProjectSectionMenu({
           <SquarePen />
           <span>New Chat</span>
         </ContextMenuItem>
+        {onOpenExperts ? (
+          <ContextMenuItem onSelect={onOpenExperts}>
+            <UserRoundCog />
+            <span>Experts</span>
+          </ContextMenuItem>
+        ) : null}
+        {onOpenUnii ? (
+          <ContextMenuItem onSelect={onOpenUnii}>
+            <InfinityIcon />
+            <span>UniiChat</span>
+          </ContextMenuItem>
+        ) : null}
         {onTogglePin ? (
           <ContextMenuItem onSelect={onTogglePin}>
             {pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}

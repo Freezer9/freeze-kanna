@@ -38,6 +38,49 @@ describe("read models", () => {
     expect([...group.previewChats, ...group.olderChats].map((row) => row.chatId)).toEqual(["parent"])
   })
 
+  describe("an expert's chats are listed under the project it works for", () => {
+    const now = Date.now()
+    const chat = (id: string, projectId: string, lastMessageAt: number) => ({
+      id, projectId, title: id, createdAt: lastMessageAt, updatedAt: lastMessageAt, unread: false, provider: null,
+      planMode: false, autoPlan: false, sessionToken: null, hasMessages: true, lastMessageAt, lastTurnOutcome: null,
+    })
+    const expert = { name: "Billing", focus: "Invoices", status: "working" as const, task: "Add the invoice list" }
+
+    function setup() {
+      const state = createEmptyState()
+      state.projectsById.set("app", { id: "app", localPath: "/work/app", title: "App", createdAt: 1, updatedAt: 5 })
+      state.projectsById.set("wt", { id: "wt", localPath: "/work/experts/app/billing", title: "Billing", createdAt: 1, updatedAt: 6, kind: "expert" })
+      state.chatsById.set("plain", chat("plain", "app", now - 3000))
+      state.chatsById.set("billing-chat", chat("billing-chat", "wt", now - 1000))
+      state.chatsById.set("older", chat("older", "app", now - 9000))
+      return state
+    }
+
+    test("the worktree has no group of its own, and its chat sits among the project's, newest first, marked", () => {
+      const groups = deriveSidebarData(setup(), new Map(), { nowMs: now, expertLinks: new Map([["wt", { parentProjectId: "app", expert }]]) }).projectGroups
+
+      expect(groups.map((group) => group.groupKey)).toEqual(["app"])
+      const rows = groups[0]!.chats
+      expect(rows.map((row) => row.chatId)).toEqual(["billing-chat", "plain", "older"])
+      expect(rows[0]).toMatchObject({ expert, localPath: "/work/experts/app/billing" })
+      expect(rows[1]!.expert).toBeUndefined()
+      expect([...groups[0]!.previewChats, ...groups[0]!.olderChats].map((row) => row.chatId)).toEqual(["billing-chat", "plain", "older"])
+    })
+
+    test("without the link, the worktree is a group of its own as before", () => {
+      const groups = deriveSidebarData(setup(), new Map(), { nowMs: now }).projectGroups
+      expect(groups.map((group) => group.groupKey).sort()).toEqual(["app", "wt"])
+    })
+
+    test("when the project it works for is gone, the worktree keeps its group", () => {
+      const state = setup()
+      state.projectsById.get("app")!.deletedAt = 7
+      const groups = deriveSidebarData(state, new Map(), { nowMs: now, expertLinks: new Map([["wt", { parentProjectId: "app", expert }]]) }).projectGroups
+      expect(groups.map((group) => group.groupKey)).toEqual(["wt"])
+      expect(groups[0]!.chats[0]!.expert).toBeUndefined()
+    })
+  })
+
   test("a chat waiting on a subagent reads so in the sidebar and its snapshot, unless its last turn failed", () => {
     const state = createEmptyState()
     state.projectsById.set("p", { id: "p", localPath: "/tmp/p", title: "P", createdAt: 1, updatedAt: 1 })
@@ -126,10 +169,27 @@ describe("read models", () => {
 
     const snapshot = deriveLocalProjectsSnapshot(state, [
       { localPath: "/tmp/hidden-project/", title: "Hidden Project", modifiedAt: 3 },
-      { localPath: "/tmp/visible-project", title: "Visible Project", modifiedAt: 1 },
+      { localPath: "/work/visible-project", title: "Visible Project", modifiedAt: 1 },
     ], "Machine")
 
-    expect(snapshot.projects.map((project) => project.localPath)).toEqual(["/tmp/visible-project"])
+    expect(snapshot.projects.map((project) => project.localPath)).toEqual(["/work/visible-project"])
+  })
+
+  test("temporary folders are not offered as projects, but a saved one stays", () => {
+    const state = createEmptyState()
+    state.projectsById.set("kept", { id: "kept", localPath: "/tmp/kept", title: "Kept", createdAt: 1, updatedAt: 1 })
+
+    const snapshot = deriveLocalProjectsSnapshot(state, [
+      { localPath: "/tmp", title: "tmp", modifiedAt: 5 },
+      { localPath: "/tmp/claw-e2e/wt/repo-ec4296c3-40d2d656", title: "repo", modifiedAt: 5 },
+      { localPath: "/private/tmp/x", title: "x", modifiedAt: 5 },
+      { localPath: "/var/tmp/y", title: "y", modifiedAt: 5 },
+      { localPath: path.join(tmpdir(), "kanna-run"), title: "run", modifiedAt: 5 },
+      { localPath: "/tmpfoo/real", title: "real", modifiedAt: 5 },
+      { localPath: "/work/app", title: "app", modifiedAt: 5 },
+    ], "Machine")
+
+    expect(snapshot.projects.map((project) => project.localPath).sort()).toEqual(["/tmp/kept", "/tmpfoo/real", "/work/app"])
   })
 
   test("includes the project folder modification time", () => {
@@ -145,7 +205,7 @@ describe("read models", () => {
         localPath: projectDir,
         title: "Project",
         modifiedAt: 1,
-      }], "Machine")
+      }], "Machine", [])
 
       expect(snapshot.projects[0]?.folderModifiedAt).toBe(modifiedAt.getTime())
     } finally {

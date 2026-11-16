@@ -545,8 +545,9 @@ export class ChatOrchestrator {
       now: iso(this.now()),
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       chat: { ...this.summarize(chat), projectPath: project?.localPath },
-      // Coworks are one chat's own folder, not somewhere to start other chats.
-      projects: this.store.listProjects().filter((entry) => entry.kind !== "cowork").map((entry) => ({
+      // Coworks are one chat's own folder, and an expert's worktree is reached
+      // through the experts tools, not somewhere to start other chats.
+      projects: this.store.listProjects().filter((entry) => !entry.kind).map((entry) => ({
         projectId: entry.id,
         title: entry.sidebarTitle ?? entry.title,
         path: entry.localPath,
@@ -693,6 +694,27 @@ export class ChatOrchestrator {
     await this.send(actorChatId, chat, input.message, run, { report: subchat })
     this.push(created.changed!)
     return this.summarize(this.requireChat(chat.id))
+  }
+
+  /**
+   * Puts a message into a chat that did not come from a person or from a tool
+   * call: it runs the way the chat's last turn did. Starts a turn when the
+   * chat is idle and queues behind the running one otherwise. `fromChatId`
+   * names the chat whose agent sent it, when that is known.
+   */
+  async deliverMessage(chatId: string, content: string, fromChatId?: string) {
+    const target = this.requireChat(chatId)
+    const run = this.resolveRun(chatId, {}, {
+      provider: target.provider,
+      model: target.lastModel,
+      planMode: target.planMode,
+      autoPlan: target.autoPlan,
+    })
+    await this.commands.send(
+      { type: "chat.send", chatId, content, ...run },
+      fromChatId ? { source: { kind: "agent", chatId: fromChatId } } : undefined,
+    )
+    this.push({ sidebar: true, chatIds: [chatId] })
   }
 
   async forkChat(actorChatId: string, input: RunOptions & {

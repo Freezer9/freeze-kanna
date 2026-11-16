@@ -263,3 +263,24 @@ describe("ThreadRowContent cowork marker", () => {
     expect(renderRow({ thread: cowork, detailLabel: null })).not.toContain('aria-label="Cowork"')
   })
 })
+
+describe("an expert's chat row", () => {
+  const expert = { name: "Billing", focus: "Invoices", status: "working" as const, task: "Add the invoice list" }
+
+  test("says what the expert was last asked to do, whether or not previews are on", () => {
+    const html = renderRow({ thread: thread({ title: "Billing", expert }), detailLabel: "now" })
+    expect(html).toContain("Billing")
+    expect(html).toContain("Add the invoice list")
+  })
+
+  test("falls back to its focus when it has had no task, and carries its own icon", () => {
+    const html = renderRow({ thread: thread({ title: "Billing", expert: { ...expert, task: undefined } }), detailLabel: "now" })
+    expect(html).toContain("Invoices")
+    expect(html).toContain('aria-label="Expert: Billing"')
+  })
+
+  test("an ordinary chat is unchanged", () => {
+    const html = renderRow({ thread: thread(), detailLabel: "now" })
+    expect(html).not.toContain("Expert:")
+  })
+})

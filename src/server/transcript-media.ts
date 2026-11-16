@@ -1,4 +1,4 @@
-import { cp, mkdir, rm, writeFile } from "node:fs/promises"
+import { copyFile, cp, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { TranscriptEntry } from "../shared/types"
 
@@ -135,4 +135,87 @@ export async function copyTranscriptMedia(dataDir: string, sourceChatId: string,
 
 export async function removeTranscriptMedia(dataDir: string, chatId: string) {
   await rm(getTranscriptMediaDir(dataDir, chatId), { recursive: true, force: true })
+  await rm(getAttachmentSourceDir(dataDir, chatId), { recursive: true, force: true })
+}
+
+/**
+ * Attachments an agent showed from a file (`send_attachments`) are copied into
+ * the media directory, and the copy is what the transcript's URL serves. A copy
+ * alone goes stale: edit the file, or delete it, and the chat would go on
+ * showing what it was when it was sent. So the file the copy was made from is
+ * remembered, beside the media rather than in it (the media directory is
+ * served by name), and each request checks it: an edited file is copied again,
+ * a deleted one is gone.
+ *
+ * What was recorded of the file when it was copied, to tell whether it has
+ * changed since.
+ */
+export interface AttachmentSource {
+  source: string
+  mtimeMs: number
+  size: number
+}
+
+function getAttachmentSourceDir(dataDir: string, chatId: string) {
+  return path.join(dataDir, "media-sources", chatId)
+}
+
+function getAttachmentSourcePath(dataDir: string, chatId: string, name: string) {
+  return path.join(getAttachmentSourceDir(dataDir, chatId), `${name}.json`)
+}
+
+export async function writeAttachmentSource(dataDir: string, chatId: string, name: string, record: AttachmentSource) {
+  await mkdir(getAttachmentSourceDir(dataDir, chatId), { recursive: true })
+  await writeFile(getAttachmentSourcePath(dataDir, chatId, name), JSON.stringify(record))
+}
+
+async function readAttachmentSource(dataDir: string, chatId: string, name: string): Promise<AttachmentSource | null> {
+  try {
+    const parsed = JSON.parse(await readFile(getAttachmentSourcePath(dataDir, chatId, name), "utf8")) as Partial<AttachmentSource>
+    if (typeof parsed.source !== "string" || typeof parsed.mtimeMs !== "number" || typeof parsed.size !== "number") return null
+    return { source: parsed.source, mtimeMs: parsed.mtimeMs, size: parsed.size }
+  } catch {
+    return null
+  }
+}
+
+export type SourcedAttachment =
+  /** Not made from a file that is tracked: the stored copy is the attachment, as it always was. */
+  | { status: "untracked" }
+  /** `etag` names this version of the file. */
+  | { status: "current"; etag: string }
+  | { status: "deleted" }
+
+/**
+ * The state of the file a stored attachment was copied from. An edited file is
+ * copied over the stored one first, so the caller serves `filePath` as it is.
+ * A source that cannot be read for another reason than being gone (permissions,
+ * a disk that is not mounted) leaves the stored copy standing rather than
+ * calling the attachment deleted.
+ */
+export async function refreshSourcedAttachment(dataDir: string, chatId: string, name: string, filePath: string): Promise<SourcedAttachment> {
+  const record = await readAttachmentSource(dataDir, chatId, name)
+  if (!record) return { status: "untracked" }
+  let info
+  try {
+    info = await stat(record.source)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    return code === "ENOENT" || code === "ENOTDIR" ? { status: "deleted" } : { status: "untracked" }
+  }
+  if (!info.isFile()) return { status: "deleted" }
+  if (info.mtimeMs !== record.mtimeMs || info.size !== record.size) {
+    // Copied beside and moved into place, so a reader never sees half a file.
+    const staged = `${filePath}.${crypto.randomUUID()}.tmp`
+    try {
+      await copyFile(record.source, staged)
+      await rename(staged, filePath)
+    } catch (error) {
+      await rm(staged, { force: true })
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "deleted" }
+      throw error
+    }
+    await writeAttachmentSource(dataDir, chatId, name, { source: record.source, mtimeMs: info.mtimeMs, size: info.size })
+  }
+  return { status: "current", etag: `"${info.mtimeMs}-${info.size}"` }
 }

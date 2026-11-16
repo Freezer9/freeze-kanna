@@ -17,8 +17,11 @@ import type { ChatPreview, ChatTouchedFilesResult, ProviderAuthSnapshot } from "
 import { playChatNotificationSound, shouldPlayChatSound } from "../lib/chatSounds"
 import { getBrowserWindowTitle, getChatNotificationEvents, getChatSoundBurstCount, type ChatNotificationEvent } from "./chatNotifications"
 import { KannaSidebar } from "./KannaSidebar"
+import { SpotifyLyricsOverlay } from "../components/spotify/SpotifyLyricsOverlay"
 import { ChatPage } from "./ChatPage"
 import { LocalProjectsPage } from "./LocalProjectsPage"
+import { ExpertsPage } from "./ExpertsPage"
+import { UniiPage } from "./UniiPage"
 import { OpenRouterCallbackPage } from "./OpenRouterCallbackPage"
 // Code-split: its own route, with 8 settings sections and a second
 // react-markdown instance behind the changelog.
@@ -461,6 +464,7 @@ function KannaLayout() {
       <Outlet context={state} />
       <SetupWizard />
       <CommandPalette state={state} />
+      <SpotifyLyricsOverlay />
     </div>
   )
 }
@@ -506,6 +510,8 @@ export function App() {
                 shows on a phone. Like `/`, the sidebar is the whole page
                 there; beside it on desktop goes what `/` shows. */}
             <Route path="/project/:projectId" element={<div className="hidden md:contents"><LocalProjectsPage /></div>} />
+            <Route path="/experts/:projectId" element={<ExpertsPage />} />
+            <Route path="/unii/:projectId" element={<UniiPage />} />
             <Route path="/terminal" element={<TerminalPage />} />
             {/* A self-hosted Plane, read-only: its projects, then one project's tasks as a list, board or timeline. */}
             <Route path="/tasks" element={<Suspense fallback={null}><TasksProjectsPage /></Suspense>} />
